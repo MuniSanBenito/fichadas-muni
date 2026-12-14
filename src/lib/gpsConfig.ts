@@ -247,3 +247,126 @@ export const validarUbicacionParaDependencia = (
     distancia: distanciaRedondeada
   };
 };
+
+/** Por encima de esto la lectura es de red (celda o IP), no un GPS usable. */
+export const UMBRAL_PRECISION_GROSERA_M = 1000;
+
+/** Precisión a partir de la cual se deja de escuchar: del orden del radio de fichada. */
+export const PRECISION_USABLE_M = 300;
+
+export type ClasificacionLectura = "valida" | "fuera" | "imprecisa";
+
+export function esPrecisionUsable(accuracyMetros: number | null | undefined): boolean {
+  return (
+    typeof accuracyMetros === "number" &&
+    Number.isFinite(accuracyMetros) &&
+    accuracyMetros >= 0 &&
+    accuracyMetros <= PRECISION_USABLE_M
+  );
+}
+
+/**
+ * Una lectura nueva gana solo si es más precisa que la que ya tenemos.
+ * Sin precisión conocida no pisa una lectura que sí la tiene.
+ */
+export function esMejorLectura(
+  next: { accuracy?: number | null },
+  prev: { accuracy?: number | null } | null,
+): boolean {
+  if (!prev) return true;
+  const nextAccuracy = next.accuracy;
+  const prevAccuracy = prev.accuracy;
+  if (typeof nextAccuracy !== "number" || !Number.isFinite(nextAccuracy)) return false;
+  if (typeof prevAccuracy !== "number" || !Number.isFinite(prevAccuracy)) return true;
+  return nextAccuracy < prevAccuracy;
+}
+
+type LecturaComparable = {
+  lat: number;
+  lng: number;
+  accuracy?: number | null;
+};
+
+/**
+ * En un refresco manual la lectura anterior sigue en pantalla hasta que llegue
+ * un punto usable distinto o más preciso. Un punto de red no la pisa, y la
+ * reentrega del mismo fix (típico al reabrir el watch) tampoco.
+ */
+export function debeAdoptarLectura(
+  next: LecturaComparable,
+  prev: LecturaComparable | null,
+  opciones?: { refrescoManual?: boolean },
+): boolean {
+  if (!prev) return true;
+  if (!opciones?.refrescoManual) return esMejorLectura(next, prev);
+  if (!esPrecisionUsable(next.accuracy)) return false;
+  if (esMejorLectura(next, prev)) return true;
+  const movimiento = calcularDistancia(prev.lat, prev.lng, next.lat, next.lng);
+  const accuracyPrevia =
+    typeof prev.accuracy === "number" && Number.isFinite(prev.accuracy)
+      ? prev.accuracy
+      : 0;
+  return movimiento > Math.max(accuracyPrevia, 10);
+}
+
+/**
+ * El watch puede cortar, y el guardado puede saltear el afinado, solo cuando
+ * la lectura es usable y la clasificación ya no es "imprecisa".
+ */
+export function lecturaGpsResuelta(input: {
+  distanciaMetros: number;
+  accuracyMetros: number | null | undefined;
+  radioMetros: number;
+  nombre: string;
+}): boolean {
+  if (!esPrecisionUsable(input.accuracyMetros)) return false;
+  return clasificarLecturaGps(input).clasificacion !== "imprecisa";
+}
+
+/**
+ * Separa una lectura usable de un punto grosero.
+ * Imprecisa: error mayor a 1 km, peor que el radio usable, o del mismo orden
+ * que la distancia cuando esa distancia cae fuera del radio.
+ * Sin accuracy se conserva el criterio anterior, solo por distancia.
+ */
+export function clasificarLecturaGps(input: {
+  distanciaMetros: number;
+  accuracyMetros: number | null | undefined;
+  radioMetros: number;
+  nombre: string;
+}): { clasificacion: ClasificacionLectura; mensaje: string } {
+  const distancia = Math.round(input.distanciaMetros);
+  const radio = input.radioMetros;
+  const accuracy = input.accuracyMetros;
+
+  if (esImprecisa(accuracy, distancia, radio)) {
+    return {
+      clasificacion: "imprecisa",
+      mensaje: `El GPS todavía no afinó (±${Math.round(accuracy as number)}m). Con datos flojos tarda; el WiFi del lugar lo acelera.`,
+    };
+  }
+
+  if (distancia <= radio) {
+    return {
+      clasificacion: "valida",
+      mensaje: `✓ Ubicación válida: ${input.nombre} (${distancia}m)`,
+    };
+  }
+
+  return {
+    clasificacion: "fuera",
+    mensaje: `⚠️ Estás a ${distancia}m de ${input.nombre}. Debes estar dentro de ${radio}m para fichar.`,
+  };
+}
+
+function esImprecisa(
+  accuracy: number | null | undefined,
+  distancia: number,
+  radio: number,
+): boolean {
+  if (typeof accuracy !== "number" || !Number.isFinite(accuracy)) return false;
+  if (accuracy > UMBRAL_PRECISION_GROSERA_M) return true;
+  if (accuracy > Math.max(PRECISION_USABLE_M, radio)) return true;
+  if (distancia > radio && accuracy >= distancia * 0.5) return true;
+  return false;
+}

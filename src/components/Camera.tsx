@@ -2,7 +2,7 @@
 
 import { useRef, useState, useEffect, useCallback } from "react";
 import { Camera as CameraIcon, RefreshCw, AlertCircle } from "lucide-react";
-import { validateImageFile, compressImage, logger } from "@/lib/utils";
+import { validateImageFile, logger } from "@/lib/utils";
 
 interface CameraProps {
   onCapture: (blob: Blob) => void;
@@ -20,6 +20,7 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
   const [isProcessing, setIsProcessing] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const [constraintLevel, setConstraintLevel] = useState(0);
+  const isMountedRef = useRef(true);
 
   // Detectar plataforma
   const [deviceInfo] = useState(() => {
@@ -89,8 +90,8 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
           video: deviceInfo.isMobile
             ? {
                 facingMode: { ideal: facingMode },
-                width: { ideal: 640, max: 1280 },
-                height: { ideal: 480, max: 720 },
+                width: { ideal: 640, max: 640 },
+                height: { ideal: 480, max: 480 },
               }
             : { facingMode, width: { ideal: 640 }, height: { ideal: 480 } },
           audio: false,
@@ -108,6 +109,17 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
   );
 
   const startCamera = useCallback(async () => {
+    const soltarStream = (mediaStream: MediaStream) => {
+      mediaStream.getTracks().forEach((track) => {
+        try {
+          track.stop();
+        } catch {
+          /* ignore */
+        }
+      });
+    };
+    let mediaStream: MediaStream | null = null;
+
     try {
       setError("");
       setIsCameraReady(false);
@@ -125,8 +137,6 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
       logger.log(
         `📷 Iniciando cámara (nivel ${startLevel}) en ${deviceInfo.browser}`,
       );
-
-      let mediaStream: MediaStream;
 
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia(constraints);
@@ -147,9 +157,14 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
         }
       }
 
+      if (!mediaStream || !isMountedRef.current || !videoRef.current) {
+        if (mediaStream) soltarStream(mediaStream);
+        return;
+      }
+
       logger.log("📷 Stream obtenido correctamente");
 
-      if (videoRef.current) {
+      {
         videoRef.current.srcObject = mediaStream;
 
         const timeoutMs = deviceInfo.isOldDevice ? 15000 : 10000;
@@ -181,14 +196,34 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
           logger.log("📷 Play falló pero continuando");
         }
 
+        if (!isMountedRef.current) {
+          soltarStream(mediaStream);
+          return;
+        }
+
         setStream(mediaStream);
+        mediaStream = null;
         setIsCameraActive(true);
         setIsCameraReady(true);
         setRetryCount(0);
       }
     } catch (err: unknown) {
+      if (mediaStream) soltarStream(mediaStream);
+      if (!isMountedRef.current) return;
       const error = err as Error & { name?: string };
-      logger.error("📷 Error:", error.name, error.message);
+      const errorEsperado =
+        error.name === "NotFoundError" ||
+        error.name === "NotAllowedError" ||
+        error.name === "PermissionDeniedError" ||
+        error.name === "NotReadableError" ||
+        error.name === "OverconstrainedError";
+      // console.error abre el overlay de Next y dispara un reload que aborta
+      // otros pedidos. Estos casos ya se muestran en la pantalla.
+      if (errorEsperado) {
+        logger.warn("📷", error.name, error.message);
+      } else {
+        logger.error("📷 Error:", error.name, error.message);
+      }
 
       let errorMessage = "";
 
@@ -230,16 +265,9 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
       setError(errorMessage);
       stopCamera();
     }
-  }, [
-    facingMode,
-    deviceInfo,
-    retryCount,
-    constraintLevel,
-    getConstraints,
-    stopCamera,
-  ]);
+  }, [deviceInfo, retryCount, constraintLevel, getConstraints, stopCamera]);
 
-  const capturePhoto = async () => {
+  const capturePhoto = () => {
     if (!videoRef.current || !canvasRef.current || !isCameraReady) {
       setError("La cámara no está lista. Espera un momento.");
       return;
@@ -248,38 +276,47 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
     setIsProcessing(true);
     setError("");
 
-    try {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      const context = canvas.getContext("2d");
-
-      const videoWidth = video.videoWidth || video.clientWidth || 320;
-      const videoHeight = video.videoHeight || video.clientHeight || 240;
-
-      if (context && videoWidth > 0 && videoHeight > 0) {
-        canvas.width = videoWidth;
-        canvas.height = videoHeight;
-
-        // Voltear horizontalmente si es cámara frontal
-        if (facingMode === "user") {
-          context.translate(videoWidth, 0);
-          context.scale(-1, 1);
+    // Permitir que React pinte el feedback visual ("Procesando...") en el siguiente frame antes del trabajo de canvas
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (!isMountedRef.current || !videoRef.current || !canvasRef.current) {
+          if (isMountedRef.current) setIsProcessing(false);
+          return;
         }
 
-        context.drawImage(video, 0, 0, videoWidth, videoHeight);
+        try {
+          const video = videoRef.current;
+          const canvas = canvasRef.current;
+          const context = canvas.getContext("2d");
 
-        // Capturar en calidad máxima, compressImage se encarga de optimizar
-        canvas.toBlob(
-          async (blob) => {
-            if (blob) {
-              try {
-                // compressImage ahora maneja: resize a 800px, WebP, calidad 0.75, reintento si >1MB
-                const compressedBlob = await compressImage(blob);
-                onCapture(compressedBlob);
-                stopCamera();
-              } catch (err) {
-                logger.error("Error al comprimir imagen:", err);
-                // Fallback: usar el blob original si la compresión falla
+          const videoWidth = video.videoWidth || video.clientWidth || 320;
+          const videoHeight = video.videoHeight || video.clientHeight || 240;
+
+          if (context && videoWidth > 0 && videoHeight > 0) {
+            // Escalar a máximo 640px de ancho directamente en el canvas de captura
+            const MAX_WIDTH = 640;
+            let targetWidth = videoWidth;
+            let targetHeight = videoHeight;
+
+            if (targetWidth > MAX_WIDTH) {
+              targetHeight = Math.round((targetHeight * MAX_WIDTH) / targetWidth);
+              targetWidth = MAX_WIDTH;
+            }
+
+            canvas.width = targetWidth;
+            canvas.height = targetHeight;
+
+            // Voltear horizontalmente si es cámara frontal
+            if (facingMode === "user") {
+              context.translate(targetWidth, 0);
+              context.scale(-1, 1);
+            }
+
+            context.drawImage(video, 0, 0, targetWidth, targetHeight);
+
+            const handleResultBlob = (blob: Blob | null) => {
+              if (!isMountedRef.current) return;
+              if (blob) {
                 const validation = validateImageFile(blob);
                 if (!validation.valid) {
                   setError(validation.error || "Error al validar imagen");
@@ -288,45 +325,51 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
                 }
                 onCapture(blob);
                 stopCamera();
-              }
-            } else {
-              setError("Error al capturar. Intenta de nuevo.");
-            }
-            setIsProcessing(false);
-          },
-          "image/jpeg",
-          0.95, // Calidad alta inicial, la compresión real la hace compressImage
-        );
-      } else {
-        canvas.width = 320;
-        canvas.height = 240;
-        if (context) {
-          context.drawImage(video, 0, 0, 320, 240);
-          canvas.toBlob(
-            async (blob) => {
-              if (blob) {
-                try {
-                  // Forzar compresión para fallback de baja resolución
-                  const compressedBlob = await compressImage(blob, 640, 0.75);
-                  onCapture(compressedBlob);
-                } catch {
-                  onCapture(blob);
-                }
-                stopCamera();
               } else {
-                setError("No se pudo capturar.");
+                setError("Error al capturar. Intenta de nuevo.");
               }
               setIsProcessing(false);
-            },
-            "image/jpeg",
-            0.9,
-          );
+            };
+
+            const exportarJpeg = () => {
+              canvas.toBlob(
+                (jpeg) => {
+                  if (!isMountedRef.current) return;
+                  handleResultBlob(jpeg);
+                },
+                "image/jpeg",
+                0.75,
+              );
+            };
+
+            // Safari devuelve image/png cuando no puede codificar WebP.
+            try {
+              canvas.toBlob(
+                (blob) => {
+                  if (!isMountedRef.current) return;
+                  if (blob && blob.type === "image/webp") {
+                    handleResultBlob(blob);
+                    return;
+                  }
+                  exportarJpeg();
+                },
+                "image/webp",
+                0.7,
+              );
+            } catch {
+              exportarJpeg();
+            }
+          } else {
+            setError("No se pudo capturar la imagen. Intenta de nuevo.");
+            setIsProcessing(false);
+          }
+        } catch (err) {
+          logger.error("Error al capturar foto:", err);
+          setError("Error al capturar. Intenta de nuevo.");
+          setIsProcessing(false);
         }
-      }
-    } catch {
-      setError("Error al capturar. Intenta de nuevo.");
-      setIsProcessing(false);
-    }
+      }, 0);
+    });
   };
 
   const switchCamera = () => {
@@ -335,11 +378,21 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
     setFacingMode((prev) => (prev === "user" ? "environment" : "user"));
   };
 
+  const startCameraRef = useRef(startCamera);
   useEffect(() => {
-    if (facingMode && !stream) {
-      startCamera();
-    }
-  }, [facingMode, stream, startCamera]);
+    startCameraRef.current = startCamera;
+  });
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    void startCameraRef.current();
+  }, [facingMode]);
 
   useEffect(() => {
     return () => {

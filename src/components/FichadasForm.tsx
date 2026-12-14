@@ -13,15 +13,18 @@ import {
   type TipoJornada,
 } from "@/lib/supabase";
 import {
-  validarUbicacionParaFichar,
   validarUbicacionParaDependencia,
   encontrarDependenciaMasCercanaDeLista,
+  calcularDistancia,
+  clasificarLecturaGps,
+  debeAdoptarLectura,
+  esPrecisionUsable,
+  lecturaGpsResuelta,
 } from "@/lib/gpsConfig";
 import {
   sanitizeDNI,
   isValidDNI,
   handleSupabaseError,
-  compressImage,
   logger,
 } from "@/lib/utils";
 import {
@@ -43,7 +46,15 @@ interface FichadaExitosa {
 }
 
 // Etapas de progreso durante el submit para dar feedback claro al usuario
-type SubmitStage = "comprimiendo" | "subiendo" | "guardando";
+type SubmitStage = "afinando" | "subiendo" | "guardando";
+
+type LecturaGps = { lat: number; lng: number; accuracy: number | null };
+
+type ValidacionUbicacion = {
+  permitido: boolean;
+  mensaje: string;
+  clasificacion: "valida" | "fuera" | "imprecisa";
+};
 
 // ---------------------------------------------------------------------------
 // Constantes de GPS por plataforma (definidas fuera del componente para
@@ -52,24 +63,23 @@ type SubmitStage = "comprimiendo" | "subiendo" | "guardando";
 
 const GPS_OPTIONS_HIGH_IOS: PositionOptions = {
   enableHighAccuracy: true,
-  timeout: 15000,
+  timeout: 120000,
   maximumAge: 0,
 };
 const GPS_OPTIONS_HIGH_ANDROID: PositionOptions = {
   enableHighAccuracy: true,
-  timeout: 10000,
+  timeout: 120000,
   maximumAge: 0,
 };
 const GPS_OPTIONS_HIGH_DESKTOP: PositionOptions = {
   enableHighAccuracy: true,
-  timeout: 8000,
+  timeout: 15000,
   maximumAge: 0,
 };
-// Fallback de baja precisión cuando hay timeout en el primer intento
-const GPS_OPTIONS_LOW: PositionOptions = {
-  enableHighAccuracy: false,
-  timeout: 20000,
-  maximumAge: 30000,
+const GPS_OPTIONS_AL_GUARDAR: PositionOptions = {
+  enableHighAccuracy: true,
+  timeout: 12000,
+  maximumAge: 0,
 };
 
 // ---------------------------------------------------------------------------
@@ -93,6 +103,134 @@ const detectDevice = () => {
 };
 
 const DEVICE_INFO = detectDevice();
+
+function mensajePermisoUbicacion(): string {
+  let errorMsg =
+    "🚫 Necesitamos acceso a tu ubicación para verificar que estés en una dependencia municipal. ";
+  if (DEVICE_INFO.isIOS) {
+    errorMsg +=
+      "Ve a Configuración > Privacidad > Servicios de ubicación > Safari y selecciona 'Mientras se usa la app'.";
+  } else if (DEVICE_INFO.isAndroid) {
+    errorMsg +=
+      "Toca el ícono de candado/info en la barra de direcciones y permite el acceso a la ubicación.";
+  } else {
+    errorMsg +=
+      "Por favor, habilita los permisos de ubicación en tu navegador y presiona 'Reintentar GPS'.";
+  }
+  return errorMsg;
+}
+
+function evaluarUbicacion(
+  lectura: LecturaGps,
+  dependencia: Dependencia | null,
+  lista: Dependencia[],
+): ValidacionUbicacion | null {
+  if (!dependencia && lista.length === 0) return null;
+  if (dependencia) {
+    if (dependencia.latitud == null || dependencia.longitud == null) {
+      const validation = validarUbicacionParaDependencia(lectura, {
+        nombre: dependencia.nombre,
+        latitud: dependencia.latitud,
+        longitud: dependencia.longitud,
+        radio_metros: dependencia.radio_metros,
+      });
+      return { ...validation, clasificacion: "valida" };
+    }
+    const clasificacion = clasificarLecturaGps({
+      distanciaMetros: calcularDistancia(
+        lectura.lat,
+        lectura.lng,
+        dependencia.latitud,
+        dependencia.longitud,
+      ),
+      accuracyMetros: lectura.accuracy,
+      radioMetros: dependencia.radio_metros || 100,
+      nombre: dependencia.nombre,
+    });
+    return {
+      permitido: clasificacion.clasificacion === "valida",
+      mensaje: clasificacion.mensaje,
+      clasificacion: clasificacion.clasificacion,
+    };
+  }
+
+  const cercana = encontrarDependenciaMasCercanaDeLista(lectura, lista);
+  if (!cercana) {
+    return {
+      permitido: false,
+      mensaje: "No se encontró ninguna dependencia cercana",
+      clasificacion: "fuera",
+    };
+  }
+  const clasificacion = clasificarLecturaGps({
+    distanciaMetros: cercana.distancia,
+    accuracyMetros: lectura.accuracy,
+    radioMetros: cercana.radio_metros || 100,
+    nombre: cercana.nombre,
+  });
+  return {
+    permitido: clasificacion.clasificacion === "valida",
+    mensaje: clasificacion.mensaje,
+    clasificacion: clasificacion.clasificacion,
+  };
+}
+
+function lecturaResueltaPara(
+  lectura: LecturaGps,
+  dependencia: Dependencia | null,
+  lista: Dependencia[],
+): boolean {
+  if (dependencia?.latitud != null && dependencia.longitud != null) {
+    return lecturaGpsResuelta({
+      distanciaMetros: calcularDistancia(
+        lectura.lat,
+        lectura.lng,
+        dependencia.latitud,
+        dependencia.longitud,
+      ),
+      accuracyMetros: lectura.accuracy,
+      radioMetros: dependencia.radio_metros || 100,
+      nombre: dependencia.nombre,
+    });
+  }
+  if (dependencia) return esPrecisionUsable(lectura.accuracy);
+  if (lista.length === 0) return false;
+  const cercana = encontrarDependenciaMasCercanaDeLista(lectura, lista);
+  if (!cercana) return esPrecisionUsable(lectura.accuracy);
+  return lecturaGpsResuelta({
+    distanciaMetros: cercana.distancia,
+    accuracyMetros: lectura.accuracy,
+    radioMetros: cercana.radio_metros || 100,
+    nombre: cercana.nombre,
+  });
+}
+
+function mensajeErrorCarga(err: unknown): string {
+  const crudo =
+    err instanceof Error
+      ? err.message
+      : typeof err === "object" &&
+          err !== null &&
+          "message" in err &&
+          typeof err.message === "string"
+        ? err.message
+        : "";
+  if (/failed to fetch|networkerror|load failed|abort/i.test(crudo)) {
+    return "No se pudieron cargar las dependencias. Revisá la conexión e intentá de nuevo.";
+  }
+  const mensaje = handleSupabaseError(err);
+  if (mensaje === "Error desconocido" || mensaje === "Error al procesar la solicitud. Intenta nuevamente.") {
+    return "No se pudieron cargar las dependencias. Revisá la conexión e intentá de nuevo.";
+  }
+  return mensaje;
+}
+
+async function borrarFotoHuerfana(fileName: string) {
+  const { error } = await supabase.storage.from("fotos-fichadas").remove([fileName]);
+  if (error) {
+    logger.error("No se pudo borrar la foto huérfana:", error);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Componente principal
@@ -119,13 +257,11 @@ export default function FichadasForm() {
   const [dependencias, setDependencias] = useState<Dependencia[]>([]);
   const [tipoFichada, setTipoFichada] = useState<TipoFichada>("entrada");
   const [tipoJornada, setTipoJornada] = useState<TipoJornada>("normal");
-  const [location, setLocation] = useState<{
-    lat: number;
-    lng: number;
-  } | null>(null);
+  const [location, setLocation] = useState<LecturaGps | null>(null);
   const [locationValidation, setLocationValidation] = useState<{
     permitido: boolean;
     mensaje: string;
+    clasificacion: "valida" | "fuera" | "imprecisa";
   } | null>(null);
   const [gpsPermissionDenied, setGpsPermissionDenied] = useState(false);
 
@@ -139,27 +275,95 @@ export default function FichadasForm() {
 
   // Ref para cancelar el retry de GPS si se desmonta antes del timeout
   const gpsRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const afinarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const afinarEsperaRef = useRef<((value: LecturaGps) => void) | null>(null);
+  const locationRef = useRef<LecturaGps | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const watchGenRef = useRef(0);
+  const gpsPermissionDeniedRef = useRef(false);
+  const dependenciaManualRef = useRef(false);
+  const refrescoManualRef = useRef(false);
+  const refrescoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dependenciaRef = useRef<Dependencia | null>(null);
+  const dependenciasRef = useRef<Dependencia[]>([]);
+  const photoPreviewRef = useRef("");
+  dependenciaRef.current = dependencia;
+  dependenciasRef.current = dependencias;
+  photoPreviewRef.current = photoPreview;
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
-      // Cancelar timer de retry GPS al desmontar
       if (gpsRetryTimerRef.current !== null) {
         clearTimeout(gpsRetryTimerRef.current);
+        gpsRetryTimerRef.current = null;
+      }
+      if (afinarTimerRef.current !== null) {
+        clearTimeout(afinarTimerRef.current);
+        afinarTimerRef.current = null;
+      }
+      if (refrescoTimerRef.current !== null) {
+        clearTimeout(refrescoTimerRef.current);
+        refrescoTimerRef.current = null;
+      }
+      afinarEsperaRef.current = null;
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
       }
     };
   }, []);
 
   // ---------------------------------------------------------------------------
-  // GPS — solicitarUbicacion
-  // Usa únicamente getCurrentPosition (sin watchPosition ni setInterval):
-  // - Menor consumo de batería
-  // - Sin múltiples callbacks simultáneos
-  // - Retry controlado: intento de alta precisión → fallback baja precisión
+  // GPS — watchPosition de alta precisión.
+  // La primera lectura de un celular con datos flojos suele ser la de la red
+  // (kilómetros). Se queda la de menor error y se sigue escuchando hasta que
+  // afine, incluso si en el medio conectan WiFi. No hay fallback a baja
+  // precisión: ese camino devolvía el punto de la torre y lo dejaba clavado.
   // ---------------------------------------------------------------------------
 
-  const solicitarUbicacion = useCallback(() => {
+  const lecturaActualResuelta = useCallback((lectura: LecturaGps) => {
+    return lecturaResueltaPara(
+      lectura,
+      dependenciaRef.current,
+      dependenciasRef.current,
+    );
+  }, []);
+
+  const cortarWatch = useCallback(() => {
+    if (watchIdRef.current === null) return;
+    watchGenRef.current += 1;
+    navigator.geolocation.clearWatch(watchIdRef.current);
+    watchIdRef.current = null;
+  }, []);
+
+  const adoptarLectura = useCallback((next: LecturaGps): LecturaGps => {
+    if (!isMountedRef.current) return locationRef.current ?? next;
+    const prev = locationRef.current;
+    const manual = refrescoManualRef.current;
+    if (!debeAdoptarLectura(next, prev, { refrescoManual: manual })) {
+      return prev ?? next;
+    }
+    if (manual) refrescoManualRef.current = false;
+    locationRef.current = next;
+    logger.log("✅ Ubicación obtenida:", next);
+    setLocation(next);
+    const veniaDePermiso = gpsPermissionDeniedRef.current;
+    gpsPermissionDeniedRef.current = false;
+    setGpsPermissionDenied(false);
+    if (veniaDePermiso) setError("");
+    const resuelta = lecturaActualResuelta(next);
+    if (resuelta) cortarWatch();
+    if (resuelta && afinarEsperaRef.current) {
+      const done = afinarEsperaRef.current;
+      afinarEsperaRef.current = null;
+      done(next);
+    }
+    return next;
+  }, [cortarWatch, lecturaActualResuelta]);
+
+  const iniciarWatch = useCallback((opciones?: { forceRefresh?: boolean }) => {
     if (!navigator.geolocation) {
       logger.error("Geolocalización no disponible");
       setError(
@@ -169,6 +373,15 @@ export default function FichadasForm() {
       return;
     }
 
+    if (gpsRetryTimerRef.current !== null) {
+      clearTimeout(gpsRetryTimerRef.current);
+      gpsRetryTimerRef.current = null;
+    }
+    if (watchIdRef.current !== null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+
     const platform = DEVICE_INFO.isIOS
       ? "iOS"
       : DEVICE_INFO.isAndroid
@@ -176,99 +389,140 @@ export default function FichadasForm() {
         : "Desktop";
     logger.log(`🔄 Solicitando ubicación GPS... (${platform})`);
 
-    const geoOptionsHigh = DEVICE_INFO.isIOS
+    const geoOptions = DEVICE_INFO.isIOS
       ? GPS_OPTIONS_HIGH_IOS
       : DEVICE_INFO.isAndroid
         ? GPS_OPTIONS_HIGH_ANDROID
         : GPS_OPTIONS_HIGH_DESKTOP;
 
-    // Handler de éxito compartido entre intento principal y retry
-    const onSuccess = (position: GeolocationPosition) => {
-      if (!isMountedRef.current) return;
-      logger.log("✅ Ubicación obtenida:", {
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-        accuracy: position.coords.accuracy,
-      });
-      setLocation({
-        lat: position.coords.latitude,
-        lng: position.coords.longitude,
-      });
-      setGpsPermissionDenied(false);
-      setError("");
-    };
+    if (refrescoTimerRef.current !== null) {
+      clearTimeout(refrescoTimerRef.current);
+      refrescoTimerRef.current = null;
+    }
+    if (opciones?.forceRefresh) {
+      refrescoManualRef.current = true;
+    }
 
-    // Handler de error del retry de baja precisión (no reintenta más)
-    const onErrorFallback = (err: GeolocationPositionError) => {
-      if (!isMountedRef.current) return;
-      logger.error("❌ Error GPS (fallback):", err.message);
-      setGpsPermissionDenied(true);
-      setError(
-        "⚠️ No se pudo obtener tu ubicación. Verifica que tengas GPS activado y presiona 'Reintentar GPS' para volver a intentar.",
-      );
-    };
+    const gen = ++watchGenRef.current;
+    if (opciones?.forceRefresh) {
+      // Si en 20 s no hubo un punto nuevo, el fix anterior ya estaba resuelto:
+      // se corta la escucha para no dejar el GPS prendido.
+      refrescoTimerRef.current = setTimeout(() => {
+        refrescoTimerRef.current = null;
+        if (!isMountedRef.current || gen !== watchGenRef.current) return;
+        if (!refrescoManualRef.current) return;
+        const actual = locationRef.current;
+        if (!actual || !lecturaActualResuelta(actual)) return;
+        refrescoManualRef.current = false;
+        cortarWatch();
+      }, 20000);
+    }
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (position) => {
+        if (!isMountedRef.current || gen !== watchGenRef.current) return;
+        adoptarLectura({
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
+          accuracy: Number.isFinite(position.coords.accuracy)
+            ? position.coords.accuracy
+            : null,
+        });
+      },
+      (err) => {
+        if (!isMountedRef.current || gen !== watchGenRef.current) return;
+        logger.error("❌ Error GPS:", err.message, "Código:", err.code);
 
-    // Handler de error del intento principal
-    const onError = (err: GeolocationPositionError) => {
-      if (!isMountedRef.current) return;
-      logger.error("❌ Error GPS:", err.message, "Código:", err.code);
-
-      if (err.code === 1) {
-        // PERMISSION_DENIED — no tiene sentido reintentar
-        let errorMsg =
-          "🚫 Necesitamos acceso a tu ubicación para verificar que estés en una dependencia municipal. ";
-        if (DEVICE_INFO.isIOS) {
-          errorMsg +=
-            "Ve a Configuración > Privacidad > Servicios de ubicación > Safari y selecciona 'Mientras se usa la app'.";
-        } else if (DEVICE_INFO.isAndroid) {
-          errorMsg +=
-            "Toca el ícono de candado/info en la barra de direcciones y permite el acceso a la ubicación.";
-        } else {
-          errorMsg +=
-            "Por favor, habilita los permisos de ubicación en tu navegador y presiona 'Reintentar GPS'.";
+        if (err.code === 1) {
+          if (watchIdRef.current !== null) {
+            navigator.geolocation.clearWatch(watchIdRef.current);
+            watchIdRef.current = null;
+          }
+          gpsPermissionDeniedRef.current = true;
+          setGpsPermissionDenied(true);
+          setError(mensajePermisoUbicacion());
+          return;
         }
-        setGpsPermissionDenied(true);
-        setError(errorMsg);
-      } else if (err.code === 3) {
-        // TIMEOUT — reintentar una vez con baja precisión para no quedar bloqueado
-        logger.log("⏱️ Timeout GPS — reintentando con baja precisión...");
-        navigator.geolocation.getCurrentPosition(
-          onSuccess,
-          onErrorFallback,
-          GPS_OPTIONS_LOW,
-        );
-      } else if (err.code === 2) {
-        // POSITION_UNAVAILABLE
-        let errorMsg = "⚠️ No se pudo determinar tu ubicación. ";
-        if (DEVICE_INFO.isIOS) {
-          errorMsg +=
-            "Asegúrate de tener los Servicios de ubicación activados en Configuración > Privacidad.";
-        } else if (DEVICE_INFO.isAndroid) {
-          errorMsg +=
-            "Activa el GPS desde la barra de notificaciones o ve a Configuración > Ubicación.";
-        } else {
-          errorMsg += "Verifica que tengas GPS activado.";
-        }
-        setGpsPermissionDenied(true);
-        setError(errorMsg);
-      } else {
-        setGpsPermissionDenied(true);
-        setError(
-          "⚠️ No se pudo obtener tu ubicación. Verifica que tengas GPS activado y presiona 'Reintentar GPS' para volver a intentar.",
-        );
-      }
-    };
 
-    navigator.geolocation.getCurrentPosition(
-      onSuccess,
-      onError,
-      geoOptionsHigh,
+        // TIMEOUT o POSITION_UNAVAILABLE no cierran la escucha: si ya hay un
+        // punto, aunque sea grosero, el mismo watch lo reemplaza cuando afina
+        // (por ejemplo al conectar el WiFi). Solo se reabre si no llegó nada.
+        if (locationRef.current) return;
+        if (gpsRetryTimerRef.current !== null) return;
+        gpsRetryTimerRef.current = setTimeout(() => {
+          gpsRetryTimerRef.current = null;
+          if (!isMountedRef.current || gpsPermissionDeniedRef.current) return;
+          if (locationRef.current) return;
+          iniciarWatch();
+        }, 4000);
+      },
+      geoOptions,
     );
-  }, []); // sin dependencias: usa solo refs y constantes externas
+  }, [adoptarLectura, cortarWatch, lecturaActualResuelta]);
+
+  const afinarAntesDeGuardar = useCallback(
+    (actual: LecturaGps) =>
+      new Promise<LecturaGps>((resolve) => {
+        let settled = false;
+        const finish = (value: LecturaGps) => {
+          if (settled) return;
+          settled = true;
+          if (afinarEsperaRef.current === finish) afinarEsperaRef.current = null;
+          if (afinarTimerRef.current !== null) {
+            clearTimeout(afinarTimerRef.current);
+            afinarTimerRef.current = null;
+          }
+          resolve(value);
+        };
+        afinarEsperaRef.current = finish;
+        afinarTimerRef.current = setTimeout(
+          () => finish(locationRef.current ?? actual),
+          GPS_OPTIONS_AL_GUARDAR.timeout ?? 12000,
+        );
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const chosen = adoptarLectura({
+              lat: position.coords.latitude,
+              lng: position.coords.longitude,
+              accuracy: Number.isFinite(position.coords.accuracy)
+                ? position.coords.accuracy
+                : null,
+            });
+            if (lecturaActualResuelta(chosen)) finish(chosen);
+          },
+          () => {
+            // El watch sigue escuchando. Cierra la espera una lectura resuelta o el timeout.
+          },
+          GPS_OPTIONS_AL_GUARDAR,
+        );
+      }),
+    [adoptarLectura, lecturaActualResuelta],
+  );
 
   // ---------------------------------------------------------------------------
-  // Efecto inicial: cargar dependencias + solicitar GPS una vez
-  // No hay setInterval — si el GPS falla, el usuario usa el botón "Reintentar"
+  // Carga de dependencias desde Supabase
+  // ---------------------------------------------------------------------------
+
+  const loadDependencias = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("dependencias")
+        .select("*")
+        .order("nombre");
+      if (error) throw error;
+      if (isMountedRef.current) setDependencias(data || []);
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      const mensaje = mensajeErrorCarga(err);
+      // warn, no error: el aviso ya queda en el formulario y console.error
+      // abre el overlay de Next.
+      logger.warn("Error cargando dependencias:", mensaje);
+      setError(mensaje);
+    }
+  }, []);
+
+  // ---------------------------------------------------------------------------
+  // Efecto inicial: cargar dependencias y escuchar el GPS mientras la
+  // pantalla está abierta. Un fallo de la primera lectura no corta la escucha.
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
@@ -276,35 +530,48 @@ export default function FichadasForm() {
 
     // Pequeño delay en iOS para asegurar que el contexto de página esté listo
     const delay = DEVICE_INFO.isIOS ? 500 : 0;
-    gpsRetryTimerRef.current = setTimeout(solicitarUbicacion, delay);
+    const timeoutId = setTimeout(() => iniciarWatch(), delay);
 
-    return () => {
-      if (gpsRetryTimerRef.current !== null) {
-        clearTimeout(gpsRetryTimerRef.current);
-      }
-    };
-  }, [solicitarUbicacion]);
+    return () => clearTimeout(timeoutId);
+  }, [iniciarWatch, loadDependencias]);
 
-  // Auto-seleccionar la dependencia más cercana cuando llega la ubicación
+  // Al volver a la pestaña (por ejemplo después de conectar el WiFi) se pide
+  // de nuevo si la lectura todavía no está resuelta.
   useEffect(() => {
-    if (!location || dependencias.length === 0 || dependencia) return;
+    const alVolver = () => {
+      if (document.visibilityState !== "visible") return;
+      if (gpsPermissionDeniedRef.current) return;
+      const actual = locationRef.current;
+      if (actual && lecturaActualResuelta(actual)) return;
+      iniciarWatch();
+    };
+    document.addEventListener("visibilitychange", alVolver);
+    return () => document.removeEventListener("visibilitychange", alVolver);
+  }, [iniciarWatch, lecturaActualResuelta]);
+
+  // Auto-seleccionar la dependencia más cercana. Si el usuario no eligió a mano,
+  // una lectura mejor (WiFi / GPS afinado) puede corregir la dependencia.
+  useEffect(() => {
+    if (!location || dependencias.length === 0) return;
+    if (dependenciaManualRef.current) return;
 
     const dependenciaCercana = encontrarDependenciaMasCercanaDeLista(
       location,
       dependencias,
     );
-    if (dependenciaCercana) {
-      const dependenciaCompleta = dependencias.find(
-        (d) => d.id === dependenciaCercana.id,
+    if (!dependenciaCercana) return;
+    if (dependencia?.id === dependenciaCercana.id) return;
+
+    const dependenciaCompleta = dependencias.find(
+      (d) => d.id === dependenciaCercana.id,
+    );
+    if (dependenciaCompleta) {
+      setDependencia(dependenciaCompleta);
+      logger.log(
+        `📍 Auto-seleccionada: ${dependenciaCercana.nombre} (${dependenciaCercana.distancia}m)`,
       );
-      if (dependenciaCompleta) {
-        setDependencia(dependenciaCompleta);
-        logger.log(
-          `📍 Auto-seleccionada: ${dependenciaCercana.nombre} (${dependenciaCercana.distancia}m)`,
-        );
-      }
     }
-  }, [location, dependencias]); // dependencia excluida intencionalmente para evitar ciclos
+  }, [location, dependencias, dependencia]);
 
   // Aviso si hay jornada abierta: no bloquea, solo informa
   useEffect(() => {
@@ -346,78 +613,42 @@ export default function FichadasForm() {
     setAlerta(validacion.alerta || "");
   }, [estadoEmpleado, tipoJornada, tipoFichada]);
 
-  // Validar ubicación cuando cambie la dependencia seleccionada o la ubicación
+  // Validar contra la dependencia elegida o, si no hay, contra la lista cargada.
   useEffect(() => {
     if (!location) {
       setLocationValidation(null);
       return;
     }
-    if (dependencia) {
-      const validation = validarUbicacionParaDependencia(location, {
-        nombre: dependencia.nombre,
-        latitud: dependencia.latitud,
-        longitud: dependencia.longitud,
-        radio_metros: dependencia.radio_metros,
-      });
-      setLocationValidation(validation);
-      logger.log("📍 Validación GPS (dependencia):", validation);
-    } else {
-      const validation = validarUbicacionParaFichar(location);
-      setLocationValidation(validation);
-      logger.log("📍 Validación GPS (general):", validation);
+    const validation = evaluarUbicacion(location, dependencia, dependencias);
+    setLocationValidation(validation);
+    if (!validation) return;
+    logger.log("📍 Validación GPS:", validation);
+    if (
+      validation.clasificacion === "imprecisa" &&
+      watchIdRef.current === null &&
+      !gpsPermissionDeniedRef.current
+    ) {
+      iniciarWatch();
     }
-  }, [location, dependencia]);
+  }, [location, dependencia, dependencias, iniciarWatch]);
 
   // ---------------------------------------------------------------------------
-  // Carga de dependencias desde Supabase
-  // ---------------------------------------------------------------------------
-
-  const loadDependencias = useCallback(async () => {
-    try {
-      const { data, error } = await supabase
-        .from("dependencias")
-        .select("*")
-        .order("nombre");
-      if (error) throw error;
-      if (isMountedRef.current) setDependencias(data || []);
-    } catch (err) {
-      logger.error("Error cargando dependencias:", err);
-      if (isMountedRef.current) setError(handleSupabaseError(err));
-    }
-  }, []);
-
-  // ---------------------------------------------------------------------------
-  // Captura de foto — comprime a WebP 640px antes de almacenar en estado
+  // Captura de foto — recibe la imagen ya optimizada (WebP 640px) desde Camera
   // Revoca la ObjectURL anterior para evitar memory leaks
   // ---------------------------------------------------------------------------
 
   const handlePhotoCapture = useCallback(
-    async (blob: Blob) => {
-      try {
-        // Revocar URL previa si existe para liberar memoria
-        if (photoPreview) {
-          URL.revokeObjectURL(photoPreview);
-        }
-
-        // Comprimir la imagen capturada: WebP, máx 640px, calidad 0.7
-        // La función compressImage ya maneja fallback a JPEG si WebP no está disponible
-        const comprimida = await compressImage(blob, 640, 0.7);
-
-        if (!isMountedRef.current) return;
-
-        const previewUrl = URL.createObjectURL(comprimida);
-        setPhotoBlob(comprimida);
-        setPhotoPreview(previewUrl);
-      } catch (err) {
-        logger.error("Error comprimiendo imagen:", err);
-        // Si la compresión falla, usar el blob original como fallback
-        if (isMountedRef.current) {
-          if (photoPreview) URL.revokeObjectURL(photoPreview);
-          const previewUrl = URL.createObjectURL(blob);
-          setPhotoBlob(blob);
-          setPhotoPreview(previewUrl);
-        }
+    (blob: Blob) => {
+      // Revocar URL previa si existe para liberar memoria
+      if (photoPreview) {
+        URL.revokeObjectURL(photoPreview);
       }
+
+      if (!isMountedRef.current) return;
+
+      const previewUrl = URL.createObjectURL(blob);
+      setPhotoBlob(blob);
+      setPhotoPreview(previewUrl);
     },
     [photoPreview], // depende de photoPreview para revocar la URL anterior
   );
@@ -434,11 +665,10 @@ export default function FichadasForm() {
   // Cleanup final de la ObjectURL al desmontar el componente
   useEffect(() => {
     return () => {
-      if (photoPreview) {
-        URL.revokeObjectURL(photoPreview);
+      if (photoPreviewRef.current) {
+        URL.revokeObjectURL(photoPreviewRef.current);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ---------------------------------------------------------------------------
@@ -467,7 +697,7 @@ export default function FichadasForm() {
         setError("Por favor tomá una foto");
         return;
       }
-      if (!location) {
+      if (!locationRef.current) {
         setError("Esperando ubicación GPS...");
         return;
       }
@@ -478,7 +708,39 @@ export default function FichadasForm() {
       setError("");
 
       try {
-        const estado = await getEstadoEmpleado(dniSanitizado);
+        let coords = locationRef.current;
+        if (!lecturaActualResuelta(coords)) {
+          setSubmitStage("afinando");
+          coords = await afinarAntesDeGuardar(coords);
+        }
+
+        setSubmitStage("subiendo");
+
+        const isWebP = photoBlob.type === "image/webp";
+        const ext = isWebP ? "webp" : "jpg";
+        const contentType = isWebP ? "image/webp" : "image/jpeg";
+        // El nombre sale del tipo elegido: tipoPersistido depende del estado,
+        // que se consulta en paralelo con la subida.
+        const jornadaTag =
+          tipoJornada === "extra" ? `extra-${tipoFichada}` : tipoFichada;
+        const fileName = `${Date.now()}-${dniSanitizado}-${jornadaTag}.${ext}`;
+
+        const [uploadSettled, estadoSettled] = await Promise.allSettled([
+          supabase.storage.from("fotos-fichadas").upload(fileName, photoBlob, {
+            contentType,
+          }),
+          getEstadoEmpleado(dniSanitizado),
+        ]);
+
+        if (uploadSettled.status === "rejected") throw uploadSettled.reason;
+        if (uploadSettled.value.error) throw uploadSettled.value.error;
+
+        if (estadoSettled.status === "rejected") {
+          await borrarFotoHuerfana(fileName);
+          throw estadoSettled.reason;
+        }
+
+        const estado = estadoSettled.value;
         const validacion = validarAccion(estado, tipoJornada, tipoFichada);
         if (validacion.alerta) {
           setAlerta(validacion.alerta);
@@ -489,93 +751,77 @@ export default function FichadasForm() {
           tipoJornada === "extra" &&
           tipoFichada === "salida" &&
           !estado.extraAbierta;
-
-        // --- Etapa 1: la compresión ya se hizo al capturar, aquí solo informamos ---
-        setSubmitStage("subiendo");
-
-        // La imagen ya está comprimida en WebP; usar extensión correcta
-        const isWebP = photoBlob.type === "image/webp";
-        const ext = isWebP ? "webp" : "jpg";
-        const contentType = isWebP ? "image/webp" : "image/jpeg";
         const tipoPersistido: TipoFichada = extraComoEntrada
           ? "entrada"
           : tipoFichada;
-        const jornadaTag =
-          tipoJornada === "extra" ? `extra-${tipoPersistido}` : tipoPersistido;
-        const fileName = `${Date.now()}-${dniSanitizado}-${jornadaTag}.${ext}`;
 
-        const { error: uploadError } = await supabase.storage
-          .from("fotos-fichadas")
-          .upload(fileName, photoBlob, {
-            contentType,
-            // upsert: false por defecto — evita sobreescritura accidental
-          });
-
-        if (uploadError) throw uploadError;
-
-        // Obtener URL pública (operación local, sin round-trip a la red)
         const { data: urlData } = supabase.storage
           .from("fotos-fichadas")
           .getPublicUrl(fileName);
 
-        // --- Etapa 2: insertar registro en la base de datos ---
         setSubmitStage("guardando");
 
-        if (tipoJornada === "extra") {
-          if (tipoPersistido === "entrada") {
-            const extraData: FichadaExtraInsert = {
-              documento: dniSanitizado,
-              dependencia_id_entrada: dependencia.id,
-              foto_url_entrada: urlData.publicUrl,
-              latitud_entrada: location.lat,
-              longitud_entrada: location.lng,
-            };
-            logger.log("Enviando fichada extra (entrada):", extraData);
-            const { error: insertError } = await supabase
-              .from("fichadas_extras")
-              .insert([extraData]);
-            if (insertError) throw insertError;
-          } else {
-            const extraAbierta = estado.extraAbierta;
-            const cierre: FichadaExtraCierre = {
-              dependencia_id_salida: dependencia.id,
-              foto_url_salida: urlData.publicUrl,
-              latitud_salida: location.lat,
-              longitud_salida: location.lng,
-              fecha_hora_salida: new Date().toISOString(),
-            };
-            logger.log("Cerrando fichada extra:", cierre);
-            const { data: updated, error: updateError } = await supabase
-              .from("fichadas_extras")
-              .update(cierre)
-              .eq("id", extraAbierta!.id)
-              .is("fecha_hora_salida", null)
-              .select("id");
-            if (updateError) throw updateError;
-            if (!updated || updated.length === 0) {
-              setError(
-                "La fichada de horas extras ya fue cerrada. Actualizá e intentá de nuevo.",
-              );
-              return;
+        try {
+          if (tipoJornada === "extra") {
+            if (tipoPersistido === "entrada") {
+              const extraData: FichadaExtraInsert = {
+                documento: dniSanitizado,
+                dependencia_id_entrada: dependencia.id,
+                foto_url_entrada: urlData.publicUrl,
+                latitud_entrada: coords.lat,
+                longitud_entrada: coords.lng,
+              };
+              logger.log("Enviando fichada extra (entrada):", extraData);
+              const { error: insertError } = await supabase
+                .from("fichadas_extras")
+                .insert([extraData]);
+              if (insertError) throw insertError;
+            } else {
+              const extraAbierta = estado.extraAbierta;
+              const cierre: FichadaExtraCierre = {
+                dependencia_id_salida: dependencia.id,
+                foto_url_salida: urlData.publicUrl,
+                latitud_salida: coords.lat,
+                longitud_salida: coords.lng,
+                fecha_hora_salida: new Date().toISOString(),
+              };
+              logger.log("Cerrando fichada extra:", cierre);
+              const { data: updated, error: updateError } = await supabase
+                .from("fichadas_extras")
+                .update(cierre)
+                .eq("id", extraAbierta!.id)
+                .is("fecha_hora_salida", null)
+                .select("id");
+              if (updateError) throw updateError;
+              if (!updated || updated.length === 0) {
+                await borrarFotoHuerfana(fileName);
+                setError(
+                  "La fichada de horas extras ya fue cerrada. Actualizá e intentá de nuevo.",
+                );
+                return;
+              }
             }
+          } else {
+            const fichadaData: FichadaInsert = {
+              dependencia_id: dependencia.id,
+              documento: dniSanitizado,
+              tipo: tipoPersistido,
+              foto_url: urlData.publicUrl,
+              latitud: coords.lat,
+              longitud: coords.lng,
+            };
+
+            logger.log("Enviando fichada:", fichadaData);
+
+            const { error: insertError } = await supabase
+              .from("fichadas")
+              .insert([fichadaData]);
+
+            if (insertError) throw insertError;
           }
-        } else {
-          const fichadaData: FichadaInsert = {
-            dependencia_id: dependencia.id,
-            documento: dniSanitizado,
-            tipo: tipoPersistido,
-            foto_url: urlData.publicUrl,
-            latitud: location.lat,
-            longitud: location.lng,
-          };
-
-          logger.log("Enviando fichada:", fichadaData);
-
-          const { error: insertError } = await supabase
-            .from("fichadas")
-            .insert([fichadaData]);
-
-          if (insertError) throw insertError;
+        } catch (insertErr) {
+          await borrarFotoHuerfana(fileName);
+          throw insertErr;
         }
 
         // Éxito: revocar ObjectURL y limpiar estado
@@ -592,10 +838,20 @@ export default function FichadasForm() {
         setPhotoBlob(null);
         setPhotoPreview("");
         setDependencia(null);
+        dependenciaManualRef.current = false;
+        refrescoManualRef.current = false;
         setTipoFichada("entrada");
         setTipoJornada("normal");
         setAlerta("");
         setEstadoEmpleado(null);
+        const lecturaGuardada = locationRef.current;
+        if (
+          lecturaGuardada &&
+          !lecturaResueltaPara(lecturaGuardada, null, dependenciasRef.current) &&
+          watchIdRef.current === null
+        ) {
+          iniciarWatch();
+        }
       } catch (err) {
         setError(handleSupabaseError(err));
         logger.error("Error al registrar fichada:", err);
@@ -606,7 +862,7 @@ export default function FichadasForm() {
         setSubmitStage(null);
       }
     },
-    [documento, dependencia, photoBlob, photoPreview, location, tipoFichada, tipoJornada],
+    [documento, dependencia, photoBlob, photoPreview, tipoFichada, tipoJornada, afinarAntesDeGuardar, lecturaActualResuelta, iniciarWatch],
   );
 
   // ---------------------------------------------------------------------------
@@ -616,8 +872,8 @@ export default function FichadasForm() {
   const submitButtonLabel = () => {
     if (!loading) return "Registrar Fichada";
     switch (submitStage) {
-      case "comprimiendo":
-        return "Comprimiendo foto...";
+      case "afinando":
+        return "Afinando ubicación...";
       case "subiendo":
         return "Subiendo foto...";
       case "guardando":
@@ -641,6 +897,18 @@ export default function FichadasForm() {
       />
     );
   }
+
+  const botonActualizarUbicacion = (
+    <button
+      type="button"
+      onClick={() => iniciarWatch({ forceRefresh: true })}
+      disabled={loading}
+      className="mt-3 w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white px-4 py-2 rounded-lg transition flex items-center justify-center gap-2 text-sm font-medium"
+    >
+      <MapPin className="w-4 h-4" />
+      Actualizar ubicación
+    </button>
+  );
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8 px-4">
@@ -787,6 +1055,7 @@ export default function FichadasForm() {
                   const selected = dependencias.find(
                     (d) => d.id === e.target.value,
                   );
+                  dependenciaManualRef.current = Boolean(selected);
                   setDependencia(selected || null);
                 }}
                 className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
@@ -831,7 +1100,7 @@ export default function FichadasForm() {
 
             {/* Location Status */}
             <div className="space-y-3">
-              {location && locationValidation?.permitido ? (
+              {location && locationValidation?.clasificacion === "valida" ? (
                 <div className="bg-green-50 dark:bg-green-900/20 border border-green-300 dark:border-green-700 rounded-lg p-3 flex items-start gap-2">
                   <MapPin className="w-5 h-5 text-green-600 dark:text-green-400 flex-shrink-0 mt-0.5" />
                   <div className="flex-1">
@@ -843,22 +1112,38 @@ export default function FichadasForm() {
                     </p>
                   </div>
                 </div>
-              ) : location &&
-                locationValidation &&
-                !locationValidation.permitido ? (
-                <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700 rounded-lg p-3 flex items-start gap-2">
-                  <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
-                  <div className="flex-1">
-                    <p className="text-yellow-700 dark:text-yellow-300 font-medium text-sm">
-                      ⚠️ Advertencia: Estás fuera del rango
-                    </p>
-                    <p className="text-yellow-600 dark:text-yellow-400 text-xs mt-1">
-                      {locationValidation.mensaje}
-                    </p>
-                    <p className="text-yellow-600 dark:text-yellow-400 text-xs mt-2 italic">
-                      Podés fichar igual, pero tu ubicación quedará registrada.
-                    </p>
+              ) : location && locationValidation?.clasificacion === "imprecisa" ? (
+                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-700 rounded-lg p-3">
+                  <div className="flex items-start gap-2">
+                    <MapPin className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="text-blue-700 dark:text-blue-300 font-medium text-sm">
+                        Ubicación poco precisa
+                      </p>
+                      <p className="text-blue-600 dark:text-blue-400 text-xs mt-1">
+                        {locationValidation.mensaje}
+                      </p>
+                    </div>
                   </div>
+                  {botonActualizarUbicacion}
+                </div>
+              ) : location && locationValidation?.clasificacion === "fuera" ? (
+                <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700 rounded-lg p-3">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-400 flex-shrink-0 mt-0.5" />
+                    <div className="flex-1">
+                      <p className="text-yellow-700 dark:text-yellow-300 font-medium text-sm">
+                        ⚠️ Advertencia: Estás fuera del rango
+                      </p>
+                      <p className="text-yellow-600 dark:text-yellow-400 text-xs mt-1">
+                        {locationValidation.mensaje}
+                      </p>
+                      <p className="text-yellow-600 dark:text-yellow-400 text-xs mt-2 italic">
+                        Podés fichar igual, pero tu ubicación quedará registrada.
+                      </p>
+                    </div>
+                  </div>
+                  {botonActualizarUbicacion}
                 </div>
               ) : gpsPermissionDenied ? (
                 <div className="bg-orange-50 dark:bg-orange-900/20 border border-orange-300 dark:border-orange-700 rounded-lg p-3">
@@ -885,9 +1170,10 @@ export default function FichadasForm() {
                   <button
                     type="button"
                     onClick={() => {
+                      gpsPermissionDeniedRef.current = false;
                       setGpsPermissionDenied(false);
                       setError("");
-                      solicitarUbicacion();
+                      iniciarWatch();
                     }}
                     className="w-full bg-orange-600 hover:bg-orange-700 text-white px-4 py-2 rounded-lg transition flex items-center justify-center gap-2 text-sm font-medium"
                   >
@@ -896,11 +1182,17 @@ export default function FichadasForm() {
                   </button>
                 </div>
               ) : (
-                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-700 rounded-lg p-3 flex items-center gap-2">
-                  <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
-                  <span className="text-blue-700 dark:text-blue-300 text-sm">
-                    Obteniendo ubicación GPS...
-                  </span>
+                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-700 rounded-lg p-3">
+                  <div className="flex items-center gap-2">
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-blue-600"></div>
+                    <span className="text-blue-700 dark:text-blue-300 text-sm">
+                      Obteniendo ubicación GPS...
+                    </span>
+                  </div>
+                  <p className="text-blue-600 dark:text-blue-400 text-xs mt-2">
+                    Con datos flojos tarda. El WiFi del lugar lo acelera.
+                  </p>
+                  {botonActualizarUbicacion}
                 </div>
               )}
             </div>
@@ -945,16 +1237,25 @@ export default function FichadasForm() {
               dependencia &&
               photoBlob &&
               location &&
-              locationValidation &&
-              !locationValidation.permitido && (
+              locationValidation?.clasificacion === "fuera" && (
                 <div className="text-sm text-yellow-700 dark:text-yellow-300 text-center bg-yellow-50 dark:bg-yellow-900/20 p-3 rounded-lg border border-yellow-200 dark:border-yellow-800">
                   ⚠️ <strong>Importante:</strong> Tu ubicación actual quedará
                   registrada aunque estés fuera del rango permitido.
                 </div>
               )}
+            {documento &&
+              dependencia &&
+              photoBlob &&
+              location &&
+              locationValidation?.clasificacion === "imprecisa" && (
+                <div className="text-sm text-blue-700 dark:text-blue-300 text-center bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+                  Si registrás ahora, se guarda este punto aproximado. Con WiFi
+                  suele afinar en unos segundos.
+                </div>
+              )}
           </form>
 
-          {dependencias.length === 0 && (
+          {dependencias.length === 0 && !error && (
             <div className="text-center text-sm text-gray-500 dark:text-gray-400">
               <AlertCircle className="w-5 h-5 mx-auto mb-2" />
               Cargando dependencias...

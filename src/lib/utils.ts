@@ -105,7 +105,6 @@ export const ALLOWED_IMAGE_TYPES = [
   "image/png",
   "image/webp",
 ];
-export const OUTPUT_IMAGE_TYPE = "image/webp"; // WebP es ~30% más eficiente que JPEG
 
 /**
  * Valida que un archivo sea una imagen válida
@@ -130,102 +129,6 @@ export const validateImageFile = (
   }
 
   return { valid: true };
-};
-
-/**
- * Comprime una imagen usando canvas con optimización para fichadas
- * - WebP por defecto (mejor compresión)
- * - Fallback a JPEG si WebP no es soportado
- * - Reintento con menor calidad si excede el tamaño máximo
- */
-export const compressImage = async (
-  blob: Blob,
-  maxWidth: number = 800, // Reducido de 1920 a 800 (suficiente para fichada facial)
-  quality: number = 0.75, // Calidad única, sin doble compresión
-  maxSizeBytes: number = MAX_FILE_SIZE,
-): Promise<Blob> => {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d");
-
-    if (!ctx) {
-      reject(new Error("No se pudo crear contexto de canvas"));
-      return;
-    }
-
-    img.onerror = () => {
-      URL.revokeObjectURL(img.src);
-      reject(new Error("Error al cargar imagen"));
-    };
-
-    const objectUrl = URL.createObjectURL(blob);
-    img.src = objectUrl;
-
-    img.onload = () => {
-      // Calcular nuevas dimensiones manteniendo aspect ratio
-      let width = img.width;
-      let height = img.height;
-
-      if (width > maxWidth) {
-        height = (height * maxWidth) / width;
-        width = maxWidth;
-      }
-
-      canvas.width = width;
-      canvas.height = height;
-
-      // Dibujar imagen redimensionada
-      ctx.drawImage(img, 0, 0, width, height);
-
-      // Liberar memoria
-      URL.revokeObjectURL(objectUrl);
-
-      // Función para intentar compresión con calidad variable
-      const tryCompress = (currentQuality: number, isWebP: boolean): void => {
-        const mimeType = isWebP ? "image/webp" : "image/jpeg";
-
-        canvas.toBlob(
-          (compressedBlob) => {
-            if (!compressedBlob) {
-              reject(new Error("Error al comprimir imagen"));
-              return;
-            }
-
-            // Verificar tamaño final
-            const originalSize = (blob.size / 1024).toFixed(1);
-            const finalSize = (compressedBlob.size / 1024).toFixed(1);
-
-            logger.log(`📸 Imagen optimizada:`, {
-              original: `${originalSize}KB`,
-              final: `${finalSize}KB`,
-              reduccion: `${((1 - compressedBlob.size / blob.size) * 100).toFixed(0)}%`,
-              formato: isWebP ? "WebP" : "JPEG",
-              calidad: currentQuality,
-              dimensiones: `${width}x${height}`,
-            });
-
-            // Si excede el tamaño máximo y podemos bajar calidad, reintentar
-            if (compressedBlob.size > maxSizeBytes && currentQuality > 0.5) {
-              const newQuality = Math.max(0.5, currentQuality - 0.15);
-              logger.log(
-                `⚠️ Imagen excede ${(maxSizeBytes / 1024).toFixed(0)}KB, reintentando con calidad ${newQuality}`,
-              );
-              tryCompress(newQuality, isWebP);
-              return;
-            }
-
-            resolve(compressedBlob);
-          },
-          mimeType,
-          currentQuality,
-        );
-      };
-
-      // Intentar WebP primero, fallback a JPEG si falla
-      tryCompress(quality, true);
-    };
-  });
 };
 
 // ==========================================

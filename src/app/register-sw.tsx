@@ -9,49 +9,64 @@ export default function RegisterSW() {
   );
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker
-        .register("/sw.js")
-        .then((registration) => {
-          console.log("[App] SW registrado:", registration);
+    if (!("serviceWorker" in navigator)) return;
 
-          // Verificar actualizaciones cada 60 segundos
-          setInterval(() => {
-            registration.update();
-          }, 60000);
+    let cancelled = false;
+    let intervalId = 0;
+    let registration: ServiceWorkerRegistration | null = null;
 
-          // Detectar cuando hay un nuevo SW esperando
-          registration.addEventListener("updatefound", () => {
-            const newWorker = registration.installing;
-            console.log("[App] Nueva actualización encontrada");
+    const onUpdateFound = () => {
+      const newWorker = registration?.installing;
+      console.log("[App] Nueva actualización encontrada");
+      if (!newWorker) return;
 
-            if (newWorker) {
-              newWorker.addEventListener("statechange", () => {
-                if (
-                  newWorker.state === "installed" &&
-                  navigator.serviceWorker.controller
-                ) {
-                  // Hay un nuevo SW esperando para activarse
-                  console.log("[App] Nueva versión disponible");
-                  setWaitingWorker(newWorker);
-                  setShowReload(true);
-                }
-              });
-            }
-          });
-        })
-        .catch((error) => console.log("[App] SW registration failed:", error));
-
-      // Detectar cuando el SW toma control (después de actualizar)
-      let refreshing = false;
-      navigator.serviceWorker.addEventListener("controllerchange", () => {
-        if (!refreshing) {
-          refreshing = true;
-          console.log("[App] Recargando página...");
-          window.location.reload();
+      const onStateChange = () => {
+        if (
+          newWorker.state === "installed" &&
+          navigator.serviceWorker.controller
+        ) {
+          console.log("[App] Nueva versión disponible");
+          setWaitingWorker(newWorker);
+          setShowReload(true);
         }
-      });
-    }
+      };
+      newWorker.addEventListener("statechange", onStateChange);
+    };
+
+    let refreshing = false;
+    const onControllerChange = () => {
+      if (refreshing) return;
+      refreshing = true;
+      console.log("[App] Recargando página...");
+      window.location.reload();
+    };
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      onControllerChange,
+    );
+
+    navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .then((reg) => {
+        if (cancelled) return;
+        registration = reg;
+        console.log("[App] SW registrado:", reg);
+        intervalId = window.setInterval(() => {
+          void reg.update();
+        }, 60000);
+        reg.addEventListener("updatefound", onUpdateFound);
+      })
+      .catch((error) => console.log("[App] SW registration failed:", error));
+
+    return () => {
+      cancelled = true;
+      if (intervalId) window.clearInterval(intervalId);
+      registration?.removeEventListener("updatefound", onUpdateFound);
+      navigator.serviceWorker.removeEventListener(
+        "controllerchange",
+        onControllerChange,
+      );
+    };
   }, []);
 
   const reloadPage = () => {
