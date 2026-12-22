@@ -1,7 +1,7 @@
 [install]
 exact = true
-# isolated es como npm
-linker = "isolated"
+# hoisted es como npm
+linker = "hoisted"
 
 [run]
 # equivalent to `bun --bun` for all `bun run` commands

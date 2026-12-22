@@ -2,9 +2,10 @@
   "name": "fichadas-muni",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
-    "dev": "next dev --turbopack",
-    "build": "next build --turbopack",
+    "dev": "next dev",
+    "build": "next build",
     "start": "next start",
     "lint": "bun lint",
     "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\"",
@@ -12,11 +13,13 @@
     "skills": "npx skills@latest update",
     "ncu": "npx npm-check-updates@latest -i",
     "check": "bun check",
-    "fmt:check": "bun fmt --check"
+    "fmt:check": "bun fmt --check",
+    "generate:types": "npx --yes payload generate:types"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.97.0",
     "@payloadcms/next": "3.97.0",
+    "@payloadcms/sdk": "3.97.0",
     "@supabase/supabase-js": "2.121.0",
     "lucide-react": "1.95.0",
     "next": "16.5.3",
@@ -33,6 +36,7 @@
     "eslint": "10.17.0",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.5",
+    "tsx": "4.23.16",
     "typescript": "6.0.3"
   },
   "trustedDependencies": [
