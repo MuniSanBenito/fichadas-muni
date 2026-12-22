@@ -3,10 +3,11 @@ import path from "path";
 import { buildConfig } from "payload";
 import { fileURLToPath } from "url";
 import { DependenciasCollection } from "./collections/dependencias";
-import { FichadasExtrasCollection } from "./collections/fichadas-extras";
 import { FichadasCollection } from "./collections/fichadas";
+import { FichadasExtrasCollection } from "./collections/fichadas-extras";
 import { MediaCollection } from "./collections/media";
 import { UsersCollection } from "./collections/users";
+import { storagePlugin } from "./plugins/storage";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,4 +37,5 @@ export default buildConfig({
   graphQL: {
     disable: true,
   },
+  plugins: [storagePlugin],
 });

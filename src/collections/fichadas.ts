@@ -19,7 +19,7 @@ export const FichadasCollection: CollectionConfig = {
         { label: "Salida", value: "salida" },
       ],
     },
-    { name: "fotoUrl", type: "text" },
+    { name: "foto", type: "upload", relationTo: "media" },
     { name: "latitud", type: "number" },
     { name: "longitud", type: "number" },
     {

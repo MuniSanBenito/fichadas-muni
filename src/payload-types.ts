@@ -155,6 +155,7 @@ export interface User {
  */
 export interface Media {
   id: number;
+  _objectKey?: string | null;
   updatedAt: string;
   createdAt: string;
   url?: string | null;
@@ -191,7 +192,7 @@ export interface Fichada {
   dependenciaId: string;
   documento: string;
   tipo: 'entrada' | 'salida';
-  fotoUrl?: string | null;
+  foto?: (number | null) | Media;
   latitud?: number | null;
   longitud?: number | null;
   fechaHora: string;
@@ -340,6 +341,7 @@ export interface UsersSelect<T extends boolean = true> {
  * via the `definition` "media_select".
  */
 export interface MediaSelect<T extends boolean = true> {
+  _objectKey?: T;
   updatedAt?: T;
   createdAt?: T;
   url?: T;
@@ -374,7 +376,7 @@ export interface FichadasSelect<T extends boolean = true> {
   dependenciaId?: T;
   documento?: T;
   tipo?: T;
-  fotoUrl?: T;
+  foto?: T;
   latitud?: T;
   longitud?: T;
   fechaHora?: T;
