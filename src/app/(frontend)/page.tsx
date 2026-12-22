@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import FichadasForm from "@/components/FichadasForm";
+import { Suspense } from "react";
 
 export default function Home() {
   return (
