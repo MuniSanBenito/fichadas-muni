@@ -7,6 +7,7 @@ Una **PWA (Progressive Web App)** completa para el registro de fichadas de emple
 ### ✨ Funcionalidades Principales
 
 #### 1. **Registro de Fichadas** (`/`)
+
 - Selector de dependencias (dropdown)
 - Formulario para ingresar DNI
 - Cámara en tiempo real (sin opción de galería)
@@ -17,6 +18,7 @@ Una **PWA (Progressive Web App)** completa para el registro de fichadas de emple
 - Diseño responsive (móvil y desktop)
 
 #### 2. **PWA Instalable**
+
 - Manifest configurado
 - Service Worker activo
 - Funciona offline (caché básico)
@@ -25,11 +27,13 @@ Una **PWA (Progressive Web App)** completa para el registro de fichadas de emple
 - Pantalla splash automática
 
 #### 3. **Códigos QR (Opcional)**
+
 - Podés generar QR de la URL usando herramientas externas
 - Simplemente generá un QR con: `https://tudominio.com`
 - Los empleados escanean el QR para acceder rápidamente
 
 #### 4. **Base de Datos Supabase**
+
 - Tabla `dependencias` (lugares de trabajo)
 - Tabla `fichadas` (registros de entrada)
 - Storage para fotos
@@ -71,18 +75,19 @@ Documentación/
 
 ## 🔧 Stack Tecnológico
 
-| Tecnología | Uso |
-|------------|-----|
-| **Next.js 15** | Framework React con App Router |
-| **TypeScript** | Tipado estático |
-| **Tailwind CSS** | Estilos utility-first |
-| **Supabase** | Base de datos PostgreSQL + Storage |
-| **Lucide React** | Iconos SVG |
-| **Navigator API** | Geolocalización y cámara |
+| Tecnología        | Uso                                |
+| ----------------- | ---------------------------------- |
+| **Next.js 15**    | Framework React con App Router     |
+| **TypeScript**    | Tipado estático                    |
+| **Tailwind CSS**  | Estilos utility-first              |
+| **Supabase**      | Base de datos PostgreSQL + Storage |
+| **Lucide React**  | Iconos SVG                         |
+| **Navigator API** | Geolocalización y cámara           |
 
 ## 📊 Flujo de la Aplicación
 
 ### Usuario Empleado:
+
 ```
 1. Accede a la app (directo o vía QR)
    ↓
@@ -104,6 +109,7 @@ Documentación/
 ```
 
 ### Administrador (Configuración de QR opcional):
+
 ```
 1. Genera QR de la URL con herramienta externa
    (ej: https://www.qr-code-generator.com/)
@@ -118,6 +124,7 @@ Documentación/
 ## 🗃️ Estructura de Base de Datos
 
 ### Tabla: `dependencias`
+
 ```sql
 id            UUID PRIMARY KEY
 nombre        VARCHAR(255)      -- "Intendencia"
@@ -127,6 +134,7 @@ created_at    TIMESTAMP
 ```
 
 ### Tabla: `fichadas`
+
 ```sql
 id              UUID PRIMARY KEY
 dependencia_id  UUID             -- FK a dependencias
@@ -139,6 +147,7 @@ created_at      TIMESTAMP
 ```
 
 ### Storage Bucket: `fotos-fichadas`
+
 - Almacena las selfies de los empleados
 - Público (lectura)
 - Nombres: `{timestamp}-{dni}.jpg`
@@ -146,28 +155,35 @@ created_at      TIMESTAMP
 ## 🚀 Próximos Pasos para Implementar
 
 ### 1️⃣ **Instalar Dependencias** (IMPORTANTE)
+
 ```bash
 pnpm install
 ```
+
 Esto instalará todas las librerías necesarias incluyendo `qrcode`.
 
 ### 2️⃣ **Configurar Supabase**
+
 - Ver guía completa en `SUPABASE_SETUP.md`
 - Crear proyecto, ejecutar SQL, configurar Storage
 
 ### 3️⃣ **Variables de Entorno**
+
 - Crear `.env.local` con credenciales de Supabase
 
 ### 4️⃣ **Iconos PWA**
+
 - Ver guía en `ICONOS_PWA.md`
 - Crear `icon-192.png` e `icon-512.png`
 
 ### 5️⃣ **Ejecutar en Desarrollo**
+
 ```bash
 pnpm dev
 ```
 
 ### 6️⃣ **Deploy a Producción**
+
 - Vercel (recomendado)
 - Netlify
 - Render
@@ -194,6 +210,7 @@ pnpm dev
 ## 📱 Características PWA Implementadas
 
 ✅ **Manifest.json**
+
 - Nombre de la app
 - Colores del tema
 - Íconos en múltiples tamaños
@@ -201,11 +218,13 @@ pnpm dev
 - Orientación portrait
 
 ✅ **Service Worker**
+
 - Caché de recursos estáticos
 - Funcionalidad offline básica
 - Actualización automática
 
 ✅ **Metadata**
+
 - Open Graph tags
 - Apple Web App capable
 - Viewport optimizado
@@ -222,6 +241,7 @@ pnpm dev
 ## 📈 Posibles Mejoras Futuras
 
 ### Corto Plazo:
+
 - [ ] Panel de reportes de fichadas
 - [ ] Exportación a Excel/CSV
 - [ ] Búsqueda y filtros avanzados
@@ -229,6 +249,7 @@ pnpm dev
 - [ ] Modo oscuro/claro manual
 
 ### Mediano Plazo:
+
 - [ ] Autenticación de administradores
 - [ ] Dashboard con estadísticas
 - [ ] Múltiples fichadas por día (entrada/salida)
@@ -236,6 +257,7 @@ pnpm dev
 - [ ] Integración con sistema de RRHH
 
 ### Largo Plazo:
+
 - [ ] Reconocimiento facial
 - [ ] App nativa (React Native)
 - [ ] API para integración externa
@@ -245,6 +267,7 @@ pnpm dev
 ## 📞 Soporte
 
 ### Documentación Disponible:
+
 1. **README.md** - Guía completa del proyecto
 2. **INICIO_RAPIDO.md** - Guía para empezar rápido
 3. **SUPABASE_SETUP.md** - Configuración de base de datos
@@ -252,6 +275,7 @@ pnpm dev
 5. **CHECKLIST.md** - Lista de verificación paso a paso
 
 ### En Caso de Problemas:
+
 1. Revisar la documentación correspondiente
 2. Ver console del navegador (F12)
 3. Ver logs de Supabase
@@ -263,6 +287,7 @@ pnpm dev
 **✅ COMPLETO Y LISTO PARA USAR**
 
 El proyecto está 100% funcional. Solo necesitás:
+
 1. Instalar dependencias (`pnpm install`)
 2. Configurar Supabase
 3. Ejecutar y probar
@@ -272,4 +297,4 @@ Todo el código está implementado y documentado.
 ---
 
 **Desarrollado para la Municipalidad de San Benito**
-*Sistema de Fichadas con PWA - 2025*
+_Sistema de Fichadas con PWA - 2025_

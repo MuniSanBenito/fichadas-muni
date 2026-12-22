@@ -38,11 +38,13 @@ interface TabJornadaNormalProps {
   refreshKey: number;
 }
 
-export default function TabJornadaNormal({ refreshKey }: TabJornadaNormalProps) {
+export default function TabJornadaNormal({
+  refreshKey,
+}: TabJornadaNormalProps) {
   const [fichadas, setFichadas] = useState<FichadaConDependencia[]>([]);
-  const [displayFichadas, setDisplayFichadas] = useState<FichadaConDependencia[]>(
-    [],
-  );
+  const [displayFichadas, setDisplayFichadas] = useState<
+    FichadaConDependencia[]
+  >([]);
   const [dependencias, setDependencias] = useState<Dependencia[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -51,7 +53,9 @@ export default function TabJornadaNormal({ refreshKey }: TabJornadaNormalProps) 
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(PAGE_SIZE_OPTIONS[0]);
+  const [itemsPerPage, setItemsPerPage] = useState<number>(
+    PAGE_SIZE_OPTIONS[0],
+  );
   const [exportingAll, setExportingAll] = useState(false);
 
   const [searchDni, setSearchDni] = useState("");
@@ -170,7 +174,9 @@ export default function TabJornadaNormal({ refreshKey }: TabJornadaNormalProps) 
       } else {
         const from = (currentPage - 1) * itemsPerPage;
         const to = from + itemsPerPage - 1;
-        const baseQuery = supabase.from("fichadas").select("*", { count: "exact" });
+        const baseQuery = supabase
+          .from("fichadas")
+          .select("*", { count: "exact" });
         const {
           data: fichadasData,
           error: fichadasError,
@@ -476,7 +482,9 @@ export default function TabJornadaNormal({ refreshKey }: TabJornadaNormalProps) 
             fichadas={displayFichadas}
             loading={loading}
             onSelectFichada={setSelectedFichada}
-            onEditFichada={(f) => setEditTarget({ kind: "normal", registro: f })}
+            onEditFichada={(f) =>
+              setEditTarget({ kind: "normal", registro: f })
+            }
           />
         ) : (
           <JornadasTable

@@ -21,8 +21,7 @@ interface ExportButtonsProps {
 }
 
 const variantClass: Record<ExportButtonVariant, string> = {
-  primary:
-    "bg-[#b6c544] hover:bg-[#9fb338] disabled:bg-gray-400 text-white",
+  primary: "bg-[#b6c544] hover:bg-[#9fb338] disabled:bg-gray-400 text-white",
   green: "bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white",
   dark: "bg-[#076633] hover:bg-[#054d26] disabled:bg-gray-400 text-white",
   blue: "bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white",

@@ -16,11 +16,7 @@ import {
   getMesActualRange,
   logger,
 } from "@/lib/utils";
-import {
-  downloadFile,
-  rowsToCSV,
-  generateRelojLine,
-} from "@/lib/export";
+import { downloadFile, rowsToCSV, generateRelojLine } from "@/lib/export";
 import {
   agruparHorasPorEmpleado,
   calcularHorasExtra,
@@ -60,7 +56,9 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(PAGE_SIZE_OPTIONS[0]);
+  const [itemsPerPage, setItemsPerPage] = useState<number>(
+    PAGE_SIZE_OPTIONS[0],
+  );
   const [exportingAll, setExportingAll] = useState(false);
 
   const [searchDni, setSearchDni] = useState("");
@@ -74,9 +72,8 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
   const [empleadosMes, setEmpleadosMes] = useState(0);
   const [extrasAbiertas, setExtrasAbiertas] = useState(0);
 
-  const [selectedExtra, setSelectedExtra] = useState<FichadaExtraConDeps | null>(
-    null,
-  );
+  const [selectedExtra, setSelectedExtra] =
+    useState<FichadaExtraConDeps | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
   const attachDeps = (
@@ -173,11 +170,8 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
     setHorasMes(sumarHoras(delMes));
     setHorasSemana(sumarHoras(deLaSemana));
     setEmpleadosMes(
-      new Set(
-        delMes
-          .filter((r) => r.fecha_hora_salida)
-          .map((r) => r.documento),
-      ).size,
+      new Set(delMes.filter((r) => r.fecha_hora_salida).map((r) => r.documento))
+        .size,
     );
 
     let abiertasQuery = supabase
@@ -206,7 +200,9 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
 
       if (selectedTipo === "revisar") {
         const all = await fetchAllFiltered(depData || []);
-        const revisadas = all.filter((row) => evaluarExtra(row).requiereRevision);
+        const revisadas = all.filter(
+          (row) => evaluarExtra(row).requiereRevision,
+        );
         setTotalCount(revisadas.length);
         const from = (currentPage - 1) * itemsPerPage;
         setExtras(revisadas.slice(from, from + itemsPerPage));
@@ -273,7 +269,9 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
       e.documento,
       new Date(e.fecha_hora_entrada).toLocaleString("es-AR", { hour12: false }),
       e.fecha_hora_salida
-        ? new Date(e.fecha_hora_salida).toLocaleString("es-AR", { hour12: false })
+        ? new Date(e.fecha_hora_salida).toLocaleString("es-AR", {
+            hour12: false,
+          })
         : "",
       formatHoras(calcularHorasExtra(e)),
       e.dependenciaEntrada?.nombre || "N/A",
@@ -552,7 +550,10 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
         <ExtrasResumenTable resumen={resumen} />
       </div>
 
-      <ExtraModal extra={selectedExtra} onClose={() => setSelectedExtra(null)} />
+      <ExtraModal
+        extra={selectedExtra}
+        onClose={() => setSelectedExtra(null)}
+      />
       <EditRegistroModal
         target={editTarget}
         dependencias={dependencias}

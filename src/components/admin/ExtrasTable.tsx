@@ -217,7 +217,9 @@ export default function ExtrasTable({
                       </div>
                       <GpsChip
                         info={gpsEntrada}
-                        hasCoords={!!(extra.latitud_entrada && extra.longitud_entrada)}
+                        hasCoords={
+                          !!(extra.latitud_entrada && extra.longitud_entrada)
+                        }
                       />
                     </div>
                   </div>
@@ -245,7 +247,9 @@ export default function ExtrasTable({
                         </div>
                         <GpsChip
                           info={gpsSalida}
-                          hasCoords={!!(extra.latitud_salida && extra.longitud_salida)}
+                          hasCoords={
+                            !!(extra.latitud_salida && extra.longitud_salida)
+                          }
                         />
                       </div>
                     </div>

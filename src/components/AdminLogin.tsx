@@ -1,32 +1,41 @@
-'use client';
+"use client";
 
-import { useState, FormEvent } from 'react';
-import Link from 'next/link';
-import { Lock, User, Eye, EyeOff, ShieldCheck, AlertCircle } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { useState, FormEvent } from "react";
+import Link from "next/link";
+import {
+  Lock,
+  User,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  AlertCircle,
+} from "lucide-react";
+import { supabase } from "@/lib/supabase";
 
 interface AdminLoginProps {
   onLoginSuccess: () => void;
 }
 
 export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError("");
     setLoading(true);
 
     try {
       // Autenticar con Supabase
-      const { data, error: authError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
+      const { data, error: authError } = await supabase.auth.signInWithPassword(
+        {
+          email,
+          password,
+        },
+      );
 
       if (authError) {
         throw authError;
@@ -37,19 +46,20 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
         onLoginSuccess();
       }
     } catch (err: unknown) {
-      console.error('Error de autenticación:', err);
-      
+      console.error("Error de autenticación:", err);
+
       // Mensajes de error personalizados
-      const errorMessage = err instanceof Error ? err.message : 'Error desconocido';
-      if (errorMessage.includes('Invalid login credentials')) {
-        setError('Email o contraseña incorrectos');
-      } else if (errorMessage.includes('Email not confirmed')) {
-        setError('Email no verificado. Contacta al administrador del sistema');
+      const errorMessage =
+        err instanceof Error ? err.message : "Error desconocido";
+      if (errorMessage.includes("Invalid login credentials")) {
+        setError("Email o contraseña incorrectos");
+      } else if (errorMessage.includes("Email not confirmed")) {
+        setError("Email no verificado. Contacta al administrador del sistema");
       } else {
-        setError(errorMessage || 'Error al iniciar sesión');
+        setError(errorMessage || "Error al iniciar sesión");
       }
-      
-      setPassword('');
+
+      setPassword("");
     } finally {
       setLoading(false);
     }
@@ -58,7 +68,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
   return (
     <div className="min-h-screen bg-[#076633] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-grid-white/[0.05] bg-[size:20px_20px]" />
-      
+
       <div className="relative w-full max-w-md">
         {/* Logo/Header */}
         <div className="text-center mb-8">
@@ -68,9 +78,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
           <h1 className="text-4xl font-bold text-white mb-2">
             Panel Administrativo
           </h1>
-          <p className="text-white/90">
-            Municipalidad de San Benito
-          </p>
+          <p className="text-white/90">Municipalidad de San Benito</p>
         </div>
 
         {/* Formulario de Login */}
@@ -96,7 +104,10 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Campo Email */}
             <div>
-              <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="email"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Email
               </label>
               <div className="relative">
@@ -118,7 +129,10 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
 
             {/* Campo Contraseña */}
             <div>
-              <label htmlFor="password" className="block text-sm font-medium text-gray-700 mb-2">
+              <label
+                htmlFor="password"
+                className="block text-sm font-medium text-gray-700 mb-2"
+              >
                 Contraseña
               </label>
               <div className="relative">
@@ -127,7 +141,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
                 </div>
                 <input
                   id="password"
-                  type={showPassword ? 'text' : 'password'}
+                  type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="block w-full pl-12 pr-12 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition text-gray-900 placeholder-gray-400"
@@ -174,7 +188,9 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
             <p className="text-xs text-center text-gray-500">
               Sistema de gestión de fichadas v2.0
               <br />
-              <span className="text-gray-400">Para soporte contactar a sistemas</span>
+              <span className="text-gray-400">
+                Para soporte contactar a sistemas
+              </span>
             </p>
           </div>
         </div>

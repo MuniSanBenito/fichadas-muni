@@ -10,7 +10,9 @@ interface TabConfiguracionProps {
   refreshKey: number;
 }
 
-export default function TabConfiguracion({ refreshKey }: TabConfiguracionProps) {
+export default function TabConfiguracion({
+  refreshKey,
+}: TabConfiguracionProps) {
   const [dependencias, setDependencias] = useState<Dependencia[]>([]);
 
   const loadDependencias = async () => {

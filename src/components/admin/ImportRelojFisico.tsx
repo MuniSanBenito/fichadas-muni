@@ -53,7 +53,8 @@ export default function ImportRelojFisico({
   const [result, setResult] = useState<ImportResult | null>(null);
   const [parseError, setParseError] = useState("");
   const [dependenciaId, setDependenciaId] = useState<string>("");
-  const [fallbackDependenciaId, setFallbackDependenciaId] = useState<string>("");
+  const [fallbackDependenciaId, setFallbackDependenciaId] =
+    useState<string>("");
   const [tipo, setTipo] = useState<"entrada" | "salida">("entrada");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -117,7 +118,9 @@ export default function ImportRelojFisico({
     setParsedRecords(records);
 
     if (records.length === 0) {
-      setParseError("Ninguna línea pudo ser parseada. Verificá el formato del archivo.");
+      setParseError(
+        "Ninguna línea pudo ser parseada. Verificá el formato del archivo.",
+      );
       return;
     }
 
@@ -241,7 +244,9 @@ export default function ImportRelojFisico({
           dependencia_id: record.dependenciaId!,
           origen: "Reloj_Fisico",
         }));
-        const { error: insertError } = await supabase.from("fichadas").insert(batch);
+        const { error: insertError } = await supabase
+          .from("fichadas")
+          .insert(batch);
 
         if (insertError) {
           importResult.errores += batch.length;
@@ -369,7 +374,9 @@ export default function ImportRelojFisico({
           {parseError && (
             <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4 flex items-center gap-2">
               <XCircle className="w-5 h-5 text-red-500 flex-shrink-0" />
-              <p className="text-sm text-red-700 dark:text-red-400">{parseError}</p>
+              <p className="text-sm text-red-700 dark:text-red-400">
+                {parseError}
+              </p>
             </div>
           )}
 
@@ -381,15 +388,21 @@ export default function ImportRelojFisico({
                 </h3>
                 {format && (
                   <span className="text-xs px-2 py-1 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300">
-                    {format === "tsv" ? "Formato Eventos de hoy (TSV)" : "Formato legado"}
+                    {format === "tsv"
+                      ? "Formato Eventos de hoy (TSV)"
+                      : "Formato legado"}
                   </span>
                 )}
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-3 text-center">
-                  <p className="text-2xl font-bold text-green-600">{valid.length}</p>
-                  <p className="text-xs text-green-700 dark:text-green-400">Válidos</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    {valid.length}
+                  </p>
+                  <p className="text-xs text-green-700 dark:text-green-400">
+                    Válidos
+                  </p>
                 </div>
                 <div className="bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-3 text-center">
                   <p className="text-2xl font-bold text-yellow-600">
@@ -400,8 +413,12 @@ export default function ImportRelojFisico({
                   </p>
                 </div>
                 <div className="bg-red-50 dark:bg-red-900/20 rounded-lg p-3 text-center">
-                  <p className="text-2xl font-bold text-red-600">{invalid.length}</p>
-                  <p className="text-xs text-red-700 dark:text-red-400">Inválidos</p>
+                  <p className="text-2xl font-bold text-red-600">
+                    {invalid.length}
+                  </p>
+                  <p className="text-xs text-red-700 dark:text-red-400">
+                    Inválidos
+                  </p>
                 </div>
                 <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-3 text-center">
                   <p className="text-2xl font-bold text-blue-600">
@@ -485,16 +502,27 @@ export default function ImportRelojFisico({
                       <thead className="bg-gray-50 dark:bg-gray-700 sticky top-0">
                         <tr className="text-left text-gray-600 dark:text-gray-300">
                           <th className="px-2 py-1.5 font-medium">DNI</th>
-                          <th className="px-2 py-1.5 font-medium">Fecha/hora</th>
+                          <th className="px-2 py-1.5 font-medium">
+                            Fecha/hora
+                          </th>
                           <th className="px-2 py-1.5 font-medium">Tipo</th>
-                          <th className="px-2 py-1.5 font-medium">Dependencia</th>
+                          <th className="px-2 py-1.5 font-medium">
+                            Dependencia
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
                         {valid.slice(0, 20).map((r, i) => (
-                          <tr key={i} className="text-gray-800 dark:text-gray-200">
-                            <td className="px-2 py-1 font-mono">{r.documento}</td>
-                            <td className="px-2 py-1 font-mono">{r.fecha_hora}</td>
+                          <tr
+                            key={i}
+                            className="text-gray-800 dark:text-gray-200"
+                          >
+                            <td className="px-2 py-1 font-mono">
+                              {r.documento}
+                            </td>
+                            <td className="px-2 py-1 font-mono">
+                              {r.fecha_hora}
+                            </td>
                             <td className="px-2 py-1 capitalize">{r.tipo}</td>
                             <td className="px-2 py-1">
                               {r.dependenciaNombre || r.dispositivo}
@@ -645,8 +673,12 @@ export default function ImportRelojFisico({
                   <div className="flex items-center justify-center gap-1 mb-1">
                     <XCircle className="w-4 h-4 text-red-600" />
                   </div>
-                  <p className="text-2xl font-bold text-red-600">{result.errores}</p>
-                  <p className="text-xs text-red-700 dark:text-red-400">Errores</p>
+                  <p className="text-2xl font-bold text-red-600">
+                    {result.errores}
+                  </p>
+                  <p className="text-xs text-red-700 dark:text-red-400">
+                    Errores
+                  </p>
                 </div>
               </div>
 

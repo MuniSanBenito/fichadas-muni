@@ -12,14 +12,14 @@ export const dependencias: Record<string, Ubicacion> = {
     lat: -31.771765084997554,
     lng: -60.42306082350464,
     radius: 100, // Radio estricto: 100 metros
-    nombre: "CIC"
+    nombre: "CIC",
   },
   nido: {
     lat: -31.777360074698333,
     lng: -60.43369446481205,
     radius: 100, // Radio estricto: 100 metros
-    nombre: "NIDO"
-  }
+    nombre: "NIDO",
+  },
 };
 
 /**
@@ -39,7 +39,7 @@ export const calcularDistancia = (
   lat1: number,
   lng1: number,
   lat2: number,
-  lng2: number
+  lng2: number,
 ): number => {
   const R = 6371000; // Radio de la Tierra en metros
   const dLat = ((lat2 - lat1) * Math.PI) / 180;
@@ -48,9 +48,9 @@ export const calcularDistancia = (
   const a =
     Math.sin(dLat / 2) * Math.sin(dLat / 2) +
     Math.cos((lat1 * Math.PI) / 180) *
-    Math.cos((lat2 * Math.PI) / 180) *
-    Math.sin(dLng / 2) *
-    Math.sin(dLng / 2);
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c;
@@ -61,7 +61,7 @@ export const calcularDistancia = (
  */
 export const estaDentroDelRadio = (
   posicionUsuario: { lat: number; lng: number },
-  dependencia: Ubicacion
+  dependencia: Ubicacion,
 ): {
   dentroDelRadio: boolean;
   distancia: number;
@@ -71,22 +71,23 @@ export const estaDentroDelRadio = (
     posicionUsuario.lat,
     posicionUsuario.lng,
     dependencia.lat,
-    dependencia.lng
+    dependencia.lng,
   );
 
   return {
     dentroDelRadio: distancia <= dependencia.radius,
     distancia: Math.round(distancia),
-    dependencia: dependencia.nombre
+    dependencia: dependencia.nombre,
   };
 };
 
 /**
  * Encuentra la dependencia más cercana a la ubicación del usuario
  */
-export const encontrarDependenciaCercana = (
-  posicionUsuario: { lat: number; lng: number }
-): (Ubicacion & { distancia: number }) | null => {
+export const encontrarDependenciaCercana = (posicionUsuario: {
+  lat: number;
+  lng: number;
+}): (Ubicacion & { distancia: number }) | null => {
   let dependenciaMasCercana: (Ubicacion & { distancia: number }) | null = null;
   let menorDistancia = Infinity;
 
@@ -95,14 +96,14 @@ export const encontrarDependenciaCercana = (
       posicionUsuario.lat,
       posicionUsuario.lng,
       dep.lat,
-      dep.lng
+      dep.lng,
     );
 
     if (distancia < menorDistancia) {
       menorDistancia = distancia;
       dependenciaMasCercana = {
         ...dep,
-        distancia: Math.round(distancia)
+        distancia: Math.round(distancia),
       };
     }
   });
@@ -113,9 +114,10 @@ export const encontrarDependenciaCercana = (
 /**
  * Valida si el usuario puede fichar desde su ubicación actual
  */
-export const validarUbicacionParaFichar = (
-  posicionUsuario: { lat: number; lng: number }
-): {
+export const validarUbicacionParaFichar = (posicionUsuario: {
+  lat: number;
+  lng: number;
+}): {
   permitido: boolean;
   mensaje: string;
   dependenciaCercana: (Ubicacion & { distancia: number }) | null;
@@ -125,8 +127,8 @@ export const validarUbicacionParaFichar = (
   if (!dependenciaCercana) {
     return {
       permitido: false,
-      mensaje: 'No se encontró ninguna dependencia cercana',
-      dependenciaCercana: null
+      mensaje: "No se encontró ninguna dependencia cercana",
+      dependenciaCercana: null,
     };
   }
 
@@ -136,14 +138,14 @@ export const validarUbicacionParaFichar = (
     return {
       permitido: false,
       mensaje: `⚠️ Estás a ${validacion.distancia}m de ${validacion.dependencia}. Debes estar dentro de ${dependenciaCercana.radius}m para fichar.`,
-      dependenciaCercana
+      dependenciaCercana,
     };
   }
 
   return {
     permitido: true,
     mensaje: `✓ Ubicación válida: ${validacion.dependencia} (${validacion.distancia}m)`,
-    dependenciaCercana
+    dependenciaCercana,
   };
 };
 
@@ -172,9 +174,10 @@ export interface DependenciaBD {
  */
 export const encontrarDependenciaMasCercanaDeLista = (
   posicionUsuario: { lat: number; lng: number },
-  listaDependencias: DependenciaBD[]
+  listaDependencias: DependenciaBD[],
 ): (DependenciaBD & { distancia: number }) | null => {
-  let dependenciaMasCercana: (DependenciaBD & { distancia: number }) | null = null;
+  let dependenciaMasCercana: (DependenciaBD & { distancia: number }) | null =
+    null;
   let menorDistancia = Infinity;
 
   listaDependencias.forEach((dep) => {
@@ -185,14 +188,14 @@ export const encontrarDependenciaMasCercanaDeLista = (
       posicionUsuario.lat,
       posicionUsuario.lng,
       dep.latitud,
-      dep.longitud
+      dep.longitud,
     );
 
     if (distancia < menorDistancia) {
       menorDistancia = distancia;
       dependenciaMasCercana = {
         ...dep,
-        distancia: Math.round(distancia)
+        distancia: Math.round(distancia),
       };
     }
   });
@@ -207,7 +210,7 @@ export const validarUbicacionParaDependencia = (
     latitud?: number | null;
     longitud?: number | null;
     radio_metros?: number | null;
-  }
+  },
 ): {
   permitido: boolean;
   mensaje: string;
@@ -218,7 +221,7 @@ export const validarUbicacionParaDependencia = (
     return {
       permitido: true,
       mensaje: `✓ Fichando en ${dependenciaSeleccionada.nombre} (sin validación GPS configurada)`,
-      distancia: null
+      distancia: null,
     };
   }
 
@@ -228,7 +231,7 @@ export const validarUbicacionParaDependencia = (
     posicionUsuario.lat,
     posicionUsuario.lng,
     dependenciaSeleccionada.latitud,
-    dependenciaSeleccionada.longitud
+    dependenciaSeleccionada.longitud,
   );
 
   const distanciaRedondeada = Math.round(distancia);
@@ -237,14 +240,14 @@ export const validarUbicacionParaDependencia = (
     return {
       permitido: true,
       mensaje: `✓ Ubicación válida: ${dependenciaSeleccionada.nombre} (${distanciaRedondeada}m)`,
-      distancia: distanciaRedondeada
+      distancia: distanciaRedondeada,
     };
   }
 
   return {
     permitido: false,
     mensaje: `⚠️ Estás a ${distanciaRedondeada}m de ${dependenciaSeleccionada.nombre}. Debes estar dentro de ${radio}m para fichar.`,
-    distancia: distanciaRedondeada
+    distancia: distanciaRedondeada,
   };
 };
 
@@ -256,7 +259,9 @@ export const PRECISION_USABLE_M = 300;
 
 export type ClasificacionLectura = "valida" | "fuera" | "imprecisa";
 
-export function esPrecisionUsable(accuracyMetros: number | null | undefined): boolean {
+export function esPrecisionUsable(
+  accuracyMetros: number | null | undefined,
+): boolean {
   return (
     typeof accuracyMetros === "number" &&
     Number.isFinite(accuracyMetros) &&
@@ -276,8 +281,10 @@ export function esMejorLectura(
   if (!prev) return true;
   const nextAccuracy = next.accuracy;
   const prevAccuracy = prev.accuracy;
-  if (typeof nextAccuracy !== "number" || !Number.isFinite(nextAccuracy)) return false;
-  if (typeof prevAccuracy !== "number" || !Number.isFinite(prevAccuracy)) return true;
+  if (typeof nextAccuracy !== "number" || !Number.isFinite(nextAccuracy))
+    return false;
+  if (typeof prevAccuracy !== "number" || !Number.isFinite(prevAccuracy))
+    return true;
   return nextAccuracy < prevAccuracy;
 }
 

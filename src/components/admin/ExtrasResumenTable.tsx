@@ -13,7 +13,9 @@ interface ExtrasResumenTableProps {
   resumen: ExtraResumenRow[];
 }
 
-export default function ExtrasResumenTable({ resumen }: ExtrasResumenTableProps) {
+export default function ExtrasResumenTable({
+  resumen,
+}: ExtrasResumenTableProps) {
   if (resumen.length === 0) {
     return (
       <div className="text-center py-8">

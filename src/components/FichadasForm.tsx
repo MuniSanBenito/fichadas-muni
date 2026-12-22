@@ -33,7 +33,15 @@ import {
   type EstadoEmpleado,
 } from "@/lib/jornadas";
 import { APP_VERSION } from "@/lib/version";
-import { MapPin, AlertCircle, AlertTriangle, Building2, LogIn, LogOut, Clock } from "lucide-react";
+import {
+  MapPin,
+  AlertCircle,
+  AlertTriangle,
+  Building2,
+  LogIn,
+  LogOut,
+  Clock,
+} from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Tipos locales
@@ -219,14 +227,19 @@ function mensajeErrorCarga(err: unknown): string {
     return "No se pudieron cargar las dependencias. Revisá la conexión e intentá de nuevo.";
   }
   const mensaje = handleSupabaseError(err);
-  if (mensaje === "Error desconocido" || mensaje === "Error al procesar la solicitud. Intenta nuevamente.") {
+  if (
+    mensaje === "Error desconocido" ||
+    mensaje === "Error al procesar la solicitud. Intenta nuevamente."
+  ) {
     return "No se pudieron cargar las dependencias. Revisá la conexión e intentá de nuevo.";
   }
   return mensaje;
 }
 
 async function borrarFotoHuerfana(fileName: string) {
-  const { error } = await supabase.storage.from("fotos-fichadas").remove([fileName]);
+  const { error } = await supabase.storage
+    .from("fotos-fichadas")
+    .remove([fileName]);
   if (error) {
     logger.error("No se pudo borrar la foto huérfana:", error);
   }
@@ -338,126 +351,132 @@ export default function FichadasForm() {
     watchIdRef.current = null;
   }, []);
 
-  const adoptarLectura = useCallback((next: LecturaGps): LecturaGps => {
-    if (!isMountedRef.current) return locationRef.current ?? next;
-    const prev = locationRef.current;
-    const manual = refrescoManualRef.current;
-    if (!debeAdoptarLectura(next, prev, { refrescoManual: manual })) {
-      return prev ?? next;
-    }
-    if (manual) refrescoManualRef.current = false;
-    locationRef.current = next;
-    logger.log("✅ Ubicación obtenida:", next);
-    setLocation(next);
-    const veniaDePermiso = gpsPermissionDeniedRef.current;
-    gpsPermissionDeniedRef.current = false;
-    setGpsPermissionDenied(false);
-    if (veniaDePermiso) setError("");
-    const resuelta = lecturaActualResuelta(next);
-    if (resuelta) cortarWatch();
-    if (resuelta && afinarEsperaRef.current) {
-      const done = afinarEsperaRef.current;
-      afinarEsperaRef.current = null;
-      done(next);
-    }
-    return next;
-  }, [cortarWatch, lecturaActualResuelta]);
+  const adoptarLectura = useCallback(
+    (next: LecturaGps): LecturaGps => {
+      if (!isMountedRef.current) return locationRef.current ?? next;
+      const prev = locationRef.current;
+      const manual = refrescoManualRef.current;
+      if (!debeAdoptarLectura(next, prev, { refrescoManual: manual })) {
+        return prev ?? next;
+      }
+      if (manual) refrescoManualRef.current = false;
+      locationRef.current = next;
+      logger.log("✅ Ubicación obtenida:", next);
+      setLocation(next);
+      const veniaDePermiso = gpsPermissionDeniedRef.current;
+      gpsPermissionDeniedRef.current = false;
+      setGpsPermissionDenied(false);
+      if (veniaDePermiso) setError("");
+      const resuelta = lecturaActualResuelta(next);
+      if (resuelta) cortarWatch();
+      if (resuelta && afinarEsperaRef.current) {
+        const done = afinarEsperaRef.current;
+        afinarEsperaRef.current = null;
+        done(next);
+      }
+      return next;
+    },
+    [cortarWatch, lecturaActualResuelta],
+  );
 
-  const iniciarWatch = useCallback((opciones?: { forceRefresh?: boolean }) => {
-    if (!navigator.geolocation) {
-      logger.error("Geolocalización no disponible");
-      setError(
-        "⚠️ Tu navegador no soporta geolocalización. Por favor usa Chrome, Firefox o Safari.",
-      );
-      setGpsPermissionDenied(true);
-      return;
-    }
+  const iniciarWatch = useCallback(
+    (opciones?: { forceRefresh?: boolean }) => {
+      if (!navigator.geolocation) {
+        logger.error("Geolocalización no disponible");
+        setError(
+          "⚠️ Tu navegador no soporta geolocalización. Por favor usa Chrome, Firefox o Safari.",
+        );
+        setGpsPermissionDenied(true);
+        return;
+      }
 
-    if (gpsRetryTimerRef.current !== null) {
-      clearTimeout(gpsRetryTimerRef.current);
-      gpsRetryTimerRef.current = null;
-    }
-    if (watchIdRef.current !== null) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
+      if (gpsRetryTimerRef.current !== null) {
+        clearTimeout(gpsRetryTimerRef.current);
+        gpsRetryTimerRef.current = null;
+      }
+      if (watchIdRef.current !== null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
 
-    const platform = DEVICE_INFO.isIOS
-      ? "iOS"
-      : DEVICE_INFO.isAndroid
-        ? "Android"
-        : "Desktop";
-    logger.log(`🔄 Solicitando ubicación GPS... (${platform})`);
+      const platform = DEVICE_INFO.isIOS
+        ? "iOS"
+        : DEVICE_INFO.isAndroid
+          ? "Android"
+          : "Desktop";
+      logger.log(`🔄 Solicitando ubicación GPS... (${platform})`);
 
-    const geoOptions = DEVICE_INFO.isIOS
-      ? GPS_OPTIONS_HIGH_IOS
-      : DEVICE_INFO.isAndroid
-        ? GPS_OPTIONS_HIGH_ANDROID
-        : GPS_OPTIONS_HIGH_DESKTOP;
+      const geoOptions = DEVICE_INFO.isIOS
+        ? GPS_OPTIONS_HIGH_IOS
+        : DEVICE_INFO.isAndroid
+          ? GPS_OPTIONS_HIGH_ANDROID
+          : GPS_OPTIONS_HIGH_DESKTOP;
 
-    if (refrescoTimerRef.current !== null) {
-      clearTimeout(refrescoTimerRef.current);
-      refrescoTimerRef.current = null;
-    }
-    if (opciones?.forceRefresh) {
-      refrescoManualRef.current = true;
-    }
-
-    const gen = ++watchGenRef.current;
-    if (opciones?.forceRefresh) {
-      // Si en 20 s no hubo un punto nuevo, el fix anterior ya estaba resuelto:
-      // se corta la escucha para no dejar el GPS prendido.
-      refrescoTimerRef.current = setTimeout(() => {
+      if (refrescoTimerRef.current !== null) {
+        clearTimeout(refrescoTimerRef.current);
         refrescoTimerRef.current = null;
-        if (!isMountedRef.current || gen !== watchGenRef.current) return;
-        if (!refrescoManualRef.current) return;
-        const actual = locationRef.current;
-        if (!actual || !lecturaActualResuelta(actual)) return;
-        refrescoManualRef.current = false;
-        cortarWatch();
-      }, 20000);
-    }
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (position) => {
-        if (!isMountedRef.current || gen !== watchGenRef.current) return;
-        adoptarLectura({
-          lat: position.coords.latitude,
-          lng: position.coords.longitude,
-          accuracy: Number.isFinite(position.coords.accuracy)
-            ? position.coords.accuracy
-            : null,
-        });
-      },
-      (err) => {
-        if (!isMountedRef.current || gen !== watchGenRef.current) return;
-        logger.error("❌ Error GPS:", err.message, "Código:", err.code);
+      }
+      if (opciones?.forceRefresh) {
+        refrescoManualRef.current = true;
+      }
 
-        if (err.code === 1) {
-          if (watchIdRef.current !== null) {
-            navigator.geolocation.clearWatch(watchIdRef.current);
-            watchIdRef.current = null;
+      const gen = ++watchGenRef.current;
+      if (opciones?.forceRefresh) {
+        // Si en 20 s no hubo un punto nuevo, el fix anterior ya estaba resuelto:
+        // se corta la escucha para no dejar el GPS prendido.
+        refrescoTimerRef.current = setTimeout(() => {
+          refrescoTimerRef.current = null;
+          if (!isMountedRef.current || gen !== watchGenRef.current) return;
+          if (!refrescoManualRef.current) return;
+          const actual = locationRef.current;
+          if (!actual || !lecturaActualResuelta(actual)) return;
+          refrescoManualRef.current = false;
+          cortarWatch();
+        }, 20000);
+      }
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (position) => {
+          if (!isMountedRef.current || gen !== watchGenRef.current) return;
+          adoptarLectura({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+            accuracy: Number.isFinite(position.coords.accuracy)
+              ? position.coords.accuracy
+              : null,
+          });
+        },
+        (err) => {
+          if (!isMountedRef.current || gen !== watchGenRef.current) return;
+          logger.error("❌ Error GPS:", err.message, "Código:", err.code);
+
+          if (err.code === 1) {
+            if (watchIdRef.current !== null) {
+              navigator.geolocation.clearWatch(watchIdRef.current);
+              watchIdRef.current = null;
+            }
+            gpsPermissionDeniedRef.current = true;
+            setGpsPermissionDenied(true);
+            setError(mensajePermisoUbicacion());
+            return;
           }
-          gpsPermissionDeniedRef.current = true;
-          setGpsPermissionDenied(true);
-          setError(mensajePermisoUbicacion());
-          return;
-        }
 
-        // TIMEOUT o POSITION_UNAVAILABLE no cierran la escucha: si ya hay un
-        // punto, aunque sea grosero, el mismo watch lo reemplaza cuando afina
-        // (por ejemplo al conectar el WiFi). Solo se reabre si no llegó nada.
-        if (locationRef.current) return;
-        if (gpsRetryTimerRef.current !== null) return;
-        gpsRetryTimerRef.current = setTimeout(() => {
-          gpsRetryTimerRef.current = null;
-          if (!isMountedRef.current || gpsPermissionDeniedRef.current) return;
+          // TIMEOUT o POSITION_UNAVAILABLE no cierran la escucha: si ya hay un
+          // punto, aunque sea grosero, el mismo watch lo reemplaza cuando afina
+          // (por ejemplo al conectar el WiFi). Solo se reabre si no llegó nada.
           if (locationRef.current) return;
-          iniciarWatch();
-        }, 4000);
-      },
-      geoOptions,
-    );
-  }, [adoptarLectura, cortarWatch, lecturaActualResuelta]);
+          if (gpsRetryTimerRef.current !== null) return;
+          gpsRetryTimerRef.current = setTimeout(() => {
+            gpsRetryTimerRef.current = null;
+            if (!isMountedRef.current || gpsPermissionDeniedRef.current) return;
+            if (locationRef.current) return;
+            iniciarWatch();
+          }, 4000);
+        },
+        geoOptions,
+      );
+    },
+    [adoptarLectura, cortarWatch, lecturaActualResuelta],
+  );
 
   const afinarAntesDeGuardar = useCallback(
     (actual: LecturaGps) =>
@@ -466,7 +485,8 @@ export default function FichadasForm() {
         const finish = (value: LecturaGps) => {
           if (settled) return;
           settled = true;
-          if (afinarEsperaRef.current === finish) afinarEsperaRef.current = null;
+          if (afinarEsperaRef.current === finish)
+            afinarEsperaRef.current = null;
           if (afinarTimerRef.current !== null) {
             clearTimeout(afinarTimerRef.current);
             afinarTimerRef.current = null;
@@ -847,7 +867,11 @@ export default function FichadasForm() {
         const lecturaGuardada = locationRef.current;
         if (
           lecturaGuardada &&
-          !lecturaResueltaPara(lecturaGuardada, null, dependenciasRef.current) &&
+          !lecturaResueltaPara(
+            lecturaGuardada,
+            null,
+            dependenciasRef.current,
+          ) &&
           watchIdRef.current === null
         ) {
           iniciarWatch();
@@ -862,7 +886,17 @@ export default function FichadasForm() {
         setSubmitStage(null);
       }
     },
-    [documento, dependencia, photoBlob, photoPreview, tipoFichada, tipoJornada, afinarAntesDeGuardar, lecturaActualResuelta, iniciarWatch],
+    [
+      documento,
+      dependencia,
+      photoBlob,
+      photoPreview,
+      tipoFichada,
+      tipoJornada,
+      afinarAntesDeGuardar,
+      lecturaActualResuelta,
+      iniciarWatch,
+    ],
   );
 
   // ---------------------------------------------------------------------------
@@ -1112,7 +1146,8 @@ export default function FichadasForm() {
                     </p>
                   </div>
                 </div>
-              ) : location && locationValidation?.clasificacion === "imprecisa" ? (
+              ) : location &&
+                locationValidation?.clasificacion === "imprecisa" ? (
                 <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-300 dark:border-blue-700 rounded-lg p-3">
                   <div className="flex items-start gap-2">
                     <MapPin className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
@@ -1139,7 +1174,8 @@ export default function FichadasForm() {
                         {locationValidation.mensaje}
                       </p>
                       <p className="text-yellow-600 dark:text-yellow-400 text-xs mt-2 italic">
-                        Podés fichar igual, pero tu ubicación quedará registrada.
+                        Podés fichar igual, pero tu ubicación quedará
+                        registrada.
                       </p>
                     </div>
                   </div>

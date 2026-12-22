@@ -48,7 +48,10 @@ describe("clasificarLecturaGps", () => {
     });
 
     assert.equal(resultado.clasificacion, "valida");
-    assert.equal(resultado.mensaje, "✓ Ubicación válida: Parque Ambiental Municipal (80m)");
+    assert.equal(
+      resultado.mensaje,
+      "✓ Ubicación válida: Parque Ambiental Municipal (80m)",
+    );
   });
 
   it("sin accuracy conserva el criterio por distancia", () => {
@@ -130,43 +133,34 @@ describe("debeAdoptarLectura", () => {
 
   it("en un refresco manual no deja que un punto de red pise un fix fino", () => {
     assert.equal(
-      debeAdoptarLectura(
-        { ...AFUERA, accuracy: 20000 },
-        AFUERA,
-        { refrescoManual: true },
-      ),
+      debeAdoptarLectura({ ...AFUERA, accuracy: 20000 }, AFUERA, {
+        refrescoManual: true,
+      }),
       false,
     );
   });
 
   it("en un refresco manual ignora la reentrega del mismo punto", () => {
     assert.equal(
-      debeAdoptarLectura(
-        { ...AFUERA, accuracy: 40 },
-        AFUERA,
-        { refrescoManual: true },
-      ),
+      debeAdoptarLectura({ ...AFUERA, accuracy: 40 }, AFUERA, {
+        refrescoManual: true,
+      }),
       false,
     );
   });
 
   it("en un refresco manual acepta el mismo lugar si la precisión mejora", () => {
     assert.equal(
-      debeAdoptarLectura(
-        { ...AFUERA, accuracy: 8 },
-        AFUERA,
-        { refrescoManual: true },
-      ),
+      debeAdoptarLectura({ ...AFUERA, accuracy: 8 }, AFUERA, {
+        refrescoManual: true,
+      }),
       true,
     );
   });
 
   it("sin refresco manual sigue quedándose con la de menor error", () => {
     assert.equal(debeAdoptarLectura(ADENTRO, AFUERA), false);
-    assert.equal(
-      debeAdoptarLectura({ ...AFUERA, accuracy: 8 }, AFUERA),
-      true,
-    );
+    assert.equal(debeAdoptarLectura({ ...AFUERA, accuracy: 8 }, AFUERA), true);
   });
 });
 

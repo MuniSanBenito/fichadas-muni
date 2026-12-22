@@ -1,0 +1,8 @@
+[install]
+exact = true
+# isolated es como npm
+linker = "isolated"
+
+[run]
+# equivalent to `bun --bun` for all `bun run` commands
+bun = true

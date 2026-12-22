@@ -37,8 +37,7 @@ export interface RelojParseResult {
   records: ParsedRelojRecord[];
 }
 
-const DATETIME_RE =
-  /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/;
+const DATETIME_RE = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/;
 
 const LEGACY_DATE_BOUNDS = {
   yearMin: 2000,
@@ -167,7 +166,12 @@ function parseTsv(lines: string[]): ParsedRelojRecord[] {
 
     const cells = line.split("\t");
     const tiempo = col(cells, headers, ["tiempo"], 0);
-    const dniRaw = col(cells, headers, ["id de usuario", "dni", "documento"], 1);
+    const dniRaw = col(
+      cells,
+      headers,
+      ["id de usuario", "dni", "documento"],
+      1,
+    );
     const nombre = col(cells, headers, ["nombre"], 2);
     const apellido = col(cells, headers, ["apellido"], 3);
     const dispositivo = col(cells, headers, ["dispositivo"], 5);
@@ -211,9 +215,7 @@ function parseTsv(lines: string[]): ParsedRelojRecord[] {
         nombre,
         apellido,
         lineaOriginal: line,
-        error: estado
-          ? `Estado no reconocido: ${estado}`
-          : "Estado vacío",
+        error: estado ? `Estado no reconocido: ${estado}` : "Estado vacío",
       });
       continue;
     }
@@ -332,10 +334,10 @@ export function resolveDependenciaId(
   const key = normalizeName(dispositivo);
   if (!key) return null;
 
-  const dependencyKeys = (dep: RelojDependencia) => [
-    normalizeName(dep.nombre),
-    normalizeName(dep.codigo || ""),
-  ].filter(Boolean);
+  const dependencyKeys = (dep: RelojDependencia) =>
+    [normalizeName(dep.nombre), normalizeName(dep.codigo || "")].filter(
+      Boolean,
+    );
   const exact = dependencias.find((dep) => dependencyKeys(dep).includes(key));
   if (exact) return exact;
 
@@ -350,7 +352,9 @@ export function resolveDependenciaId(
       (depKey) => depKey.includes(key) || key.includes(depKey),
     ),
   );
-  return candidates.sort((a, b) => a.nombre.length - b.nombre.length)[0] || null;
+  return (
+    candidates.sort((a, b) => a.nombre.length - b.nombre.length)[0] || null
+  );
 }
 
 export function attachDependencias(
@@ -375,9 +379,7 @@ export function attachDependencias(
   });
 }
 
-export function unmatchedDispositivos(
-  records: ParsedRelojRecord[],
-): string[] {
+export function unmatchedDispositivos(records: ParsedRelojRecord[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
   for (const record of records) {
@@ -488,9 +490,9 @@ export function filterAgainstExisting(
       continue;
     }
 
-
     const times = existingTimes.get(`${record.documento}|${record.tipo}`) || [];
-    const near = t !== null && times.some((other) => Math.abs(t - other) < windowMs);
+    const near =
+      t !== null && times.some((other) => Math.abs(t - other) < windowMs);
     if (near) {
       duplicados++;
       continue;

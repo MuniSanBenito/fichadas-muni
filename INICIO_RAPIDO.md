@@ -15,21 +15,25 @@ Esto instalará todas las librerías necesarias incluyendo `qrcode`.
 ### 2️⃣ Configurar Supabase
 
 #### Crear Proyecto
+
 1. Andá a [https://supabase.com](https://supabase.com)
 2. Creá una cuenta gratuita si no tenés
 3. Creá un nuevo proyecto
 
 #### Ejecutar SQL
+
 1. En el proyecto de Supabase, andá a **SQL Editor**
 2. Abrí el archivo `SUPABASE_SETUP.md`
 3. Copiá todo el código SQL y ejecutalo en el SQL Editor
 
 #### Configurar Storage
+
 1. Andá a **Storage** en Supabase
 2. Creá un nuevo bucket llamado `fotos-fichadas`
 3. Hacelo **público** (Public bucket)
 
 #### Copiar Credenciales
+
 1. Andá a **Settings** > **API**
 2. Copiá la **URL** y la **anon/public key**
 
@@ -45,6 +49,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=tu-clave-aqui
 ### 4️⃣ Crear Iconos PWA
 
 Necesitás crear dos archivos PNG:
+
 - `public/icon-192.png` (192x192 píxeles)
 - `public/icon-512.png` (512x512 píxeles)
 
@@ -74,11 +79,13 @@ INSERT INTO dependencias (nombre, codigo, direccion) VALUES
 ### 7️⃣ Probar la Aplicación
 
 #### Generar QR
+
 1. Andá a [http://localhost:3000/admin](http://localhost:3000/admin)
 2. Hacé clic en una dependencia
 3. Descargá o imprimí el QR
 
 #### Registrar Fichada
+
 1. Escaneá el QR con tu celular (o abrí la URL manualmente)
 2. Ingresá un DNI de prueba
 3. Tomá una foto con la cámara
@@ -87,6 +94,7 @@ INSERT INTO dependencias (nombre, codigo, direccion) VALUES
 ## ✅ Verificación
 
 Si todo funciona correctamente deberías:
+
 - ✅ Ver el formulario de fichadas en la página principal
 - ✅ Ver la lista de dependencias en `/admin`
 - ✅ Poder generar códigos QR
@@ -97,22 +105,29 @@ Si todo funciona correctamente deberías:
 ## 🐛 Problemas Comunes
 
 ### "Cannot find module 'qrcode'"
+
 **Solución**: Ejecutá `pnpm install`
 
 ### "No se pudo cargar la dependencia"
-**Solución**: 
+
+**Solución**:
+
 - Verificá que las variables de entorno estén bien configuradas
 - Verificá que hayas ejecutado el SQL en Supabase
 - Verificá que hayas insertado las dependencias de prueba
 
 ### "Error al subir foto"
+
 **Solución**:
+
 - Verificá que el bucket `fotos-fichadas` exista en Supabase Storage
 - Verificá que el bucket sea público
 - Verificá las políticas de Storage (ver SUPABASE_SETUP.md)
 
 ### "No se puede acceder a la cámara"
+
 **Solución**:
+
 - En Chrome/Edge, podés probar en `localhost` sin HTTPS
 - En producción, necesitás HTTPS obligatoriamente
 - Verificá los permisos del navegador
@@ -159,6 +174,7 @@ Después configurá las variables de entorno en el dashboard de Vercel.
 ## 📞 Necesitás Ayuda?
 
 Si tenés algún problema:
+
 1. Revisá los archivos de documentación (README.md, SUPABASE_SETUP.md)
 2. Verificá la consola del navegador para errores
 3. Verificá la consola de la terminal donde corre `pnpm dev`

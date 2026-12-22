@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 export default function RegisterSW() {
   const [showReload, setShowReload] = useState(false);
   const [waitingWorker, setWaitingWorker] = useState<ServiceWorker | null>(
-    null
+    null,
   );
 
   useEffect(() => {

@@ -15,15 +15,12 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Fichadas Municipalidad",
-  description: "Sistema de registro de fichadas para la Municipalidad de San Benito",
+  description:
+    "Sistema de registro de fichadas para la Municipalidad de San Benito",
   manifest: "/manifest.json",
   icons: {
-    icon: [
-      { url: "/icon.webp", sizes: "any", type: "image/webp" },
-    ],
-    apple: [
-      { url: "/icon.webp", sizes: "any", type: "image/webp" },
-    ],
+    icon: [{ url: "/icon.webp", sizes: "any", type: "image/webp" }],
+    apple: [{ url: "/icon.webp", sizes: "any", type: "image/webp" }],
   },
   appleWebApp: {
     capable: true,

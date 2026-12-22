@@ -5,7 +5,10 @@ import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import { APP_VERSION } from "@/lib/version";
 import { FileText, RefreshCw, ArrowLeft, LogOut } from "lucide-react";
-import AdminTabs, { type AdminTabId, useInitialAdminTab } from "./admin/AdminTabs";
+import AdminTabs, {
+  type AdminTabId,
+  useInitialAdminTab,
+} from "./admin/AdminTabs";
 import TabJornadaNormal from "./admin/TabJornadaNormal";
 import TabHorasExtras from "./admin/TabHorasExtras";
 import TabConfiguracion from "./admin/TabConfiguracion";

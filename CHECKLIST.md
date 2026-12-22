@@ -3,9 +3,11 @@
 ## 📦 Instalación y Configuración Inicial
 
 - [ ] **1. Instalar dependencias**
+
   ```bash
   pnpm install
   ```
+
   Esto instalará todas las librerías necesarias (Next.js, Supabase, qrcode, etc.)
 
 - [ ] **2. Crear proyecto en Supabase**
@@ -57,7 +59,7 @@
   - Opción A: Usar [PWA Builder](https://www.pwabuilder.com/imageGenerator)
   - Opción B: Convertir `public/icon-temp.svg` a PNG
   - Opción C: Crear manualmente con logo de la municipalidad
-  
+
 - [ ] **9. Colocar iconos en public/**
   - `public/icon-192.png` (192x192px)
   - `public/icon-512.png` (512x512px)
@@ -65,6 +67,7 @@
 ## 🚀 Prueba en Desarrollo
 
 - [ ] **10. Ejecutar el servidor**
+
   ```bash
   pnpm dev
   ```
@@ -104,18 +107,21 @@
 ## 📱 Prueba PWA en Móvil
 
 - [ ] **16. Exponer con HTTPS** (elegir una opción)
-  
+
   **Opción A: Usando ngrok (más rápido)**
+
   ```bash
   npm install -g ngrok
   ngrok http 3000
   ```
-  
+
   **Opción B: Deploy en Vercel (recomendado)**
+
   ```bash
   npm install -g vercel
   vercel
   ```
+
   Configurar variables de entorno en Vercel Dashboard
 
 - [ ] **17. Probar instalación PWA**
@@ -153,17 +159,17 @@
   - Variables de entorno configuradas ✅
 
 - [ ] **23. Deploy** (elegir plataforma)
-  
+
   **Vercel (Recomendado)**
   - Conectar repositorio GitHub
   - Configurar variables de entorno
   - Deploy automático
-  
+
   **Netlify**
   - Build command: `pnpm build`
   - Publish directory: `.next`
   - Configurar variables de entorno
-  
+
   **Railway/Render**
   - Similar a Vercel
 

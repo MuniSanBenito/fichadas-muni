@@ -10,9 +10,7 @@
   "orientation": "portrait",
   "categories": ["productivity", "utilities"],
   "prefer_related_applications": false,
-  "permissions": [
-    "geolocation"
-  ],
+  "permissions": ["geolocation"],
   "icons": [
     {
       "src": "/icon.webp",

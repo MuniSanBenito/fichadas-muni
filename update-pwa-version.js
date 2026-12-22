@@ -52,7 +52,7 @@ function updateVersion(newVersion) {
   let swContent = fs.readFileSync(SW_PATH, "utf8");
   swContent = swContent.replace(
     /const VERSION = ['"][^'"]+['"]/,
-    `const VERSION = '${newVersion}'`
+    `const VERSION = '${newVersion}'`,
   );
   fs.writeFileSync(SW_PATH, swContent, "utf8");
   console.log(`✅ Versión actualizada a ${newVersion} en ${SW_PATH}`);
@@ -62,11 +62,11 @@ function updateVersion(newVersion) {
   let versionContent = fs.readFileSync(VERSION_PATH, "utf8");
   versionContent = versionContent.replace(
     /export const APP_VERSION = ['"][^'"]+['"]/,
-    `export const APP_VERSION = '${newVersion}'`
+    `export const APP_VERSION = '${newVersion}'`,
   );
   versionContent = versionContent.replace(
     /export const BUILD_DATE = ['"][^'"]+['"]/,
-    `export const BUILD_DATE = '${today}'`
+    `export const BUILD_DATE = '${today}'`,
   );
   fs.writeFileSync(VERSION_PATH, versionContent, "utf8");
   console.log(`✅ Versión actualizada a ${newVersion} en ${VERSION_PATH}`);
@@ -120,7 +120,7 @@ function main() {
             showNextSteps();
           } else {
             console.error(
-              "❌ Formato inválido. Usar formato X.Y.Z (ej: 1.2.3)"
+              "❌ Formato inválido. Usar formato X.Y.Z (ej: 1.2.3)",
             );
           }
           rl.close();
@@ -146,7 +146,7 @@ function showNextSteps() {
   console.log('2. git commit -m "Actualizar PWA a versión X.X.X"');
   console.log("3. git push");
   console.log(
-    "\nLos usuarios verán la actualización automáticamente en ~1 minuto"
+    "\nLos usuarios verán la actualización automáticamente en ~1 minuto",
   );
 }
 

@@ -20,7 +20,9 @@ export const downloadFile = (
 export const rowsToCSV = (headers: string[], rows: string[][]): string => {
   return [
     headers.join(","),
-    ...rows.map((row) => row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(",")),
+    ...rows.map((row) =>
+      row.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(","),
+    ),
   ].join("\n");
 };
 

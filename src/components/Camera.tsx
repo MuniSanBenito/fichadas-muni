@@ -299,7 +299,9 @@ export default function Camera({ onCapture, disabled }: CameraProps) {
             let targetHeight = videoHeight;
 
             if (targetWidth > MAX_WIDTH) {
-              targetHeight = Math.round((targetHeight * MAX_WIDTH) / targetWidth);
+              targetHeight = Math.round(
+                (targetHeight * MAX_WIDTH) / targetWidth,
+              );
               targetWidth = MAX_WIDTH;
             }
 

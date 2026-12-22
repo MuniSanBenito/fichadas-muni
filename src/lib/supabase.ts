@@ -1,7 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
@@ -17,8 +17,8 @@ export interface Dependencia {
   created_at: string;
 }
 
-export type TipoFichada = 'entrada' | 'salida';
-export type TipoJornada = 'normal' | 'extra';
+export type TipoFichada = "entrada" | "salida";
+export type TipoJornada = "normal" | "extra";
 
 export interface Fichada {
   id: string;

@@ -178,8 +178,7 @@ export const validarAccion = (
   }
 
   if (estado.estado === "normal_abierta") {
-    const esSalidaNormal =
-      tipoJornada === "normal" && tipoFichada === "salida";
+    const esSalidaNormal = tipoJornada === "normal" && tipoFichada === "salida";
     if (esSalidaNormal) return { ok: true };
 
     const desde = estado.desde ? formatHoraCorta(estado.desde) : "";
@@ -234,7 +233,8 @@ export const emparejarJornadas = (fichadas: Fichada[]): Jornada[] => {
       const siguiente = ordenados[i + 1];
       if (siguiente?.tipo === "salida") {
         const horas = horasEntre(actual.fecha_hora, siguiente.fecha_hora);
-        const dentroDeVentana = horas > 0 && horas <= VENTANA_NORMAL_ABIERTA_HORAS;
+        const dentroDeVentana =
+          horas > 0 && horas <= VENTANA_NORMAL_ABIERTA_HORAS;
         if (dentroDeVentana) {
           jornadas.push({
             documento,

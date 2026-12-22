@@ -72,7 +72,9 @@ export default function EditRegistroModal({
       setDocumento(r?.documento || "");
       setTipo(r?.tipo || "entrada");
       setDependenciaId(r?.dependencia_id || "");
-      setFechaHora(toLocalInput(r?.fecha_hora) || toLocalInput(new Date().toISOString()));
+      setFechaHora(
+        toLocalInput(r?.fecha_hora) || toLocalInput(new Date().toISOString()),
+      );
     } else {
       const r = target.registro;
       setDocumento(r?.documento || "");
@@ -88,14 +90,13 @@ export default function EditRegistroModal({
 
   if (!target) return null;
 
-  const extraAbierta = isExtra && !!target.registro && !target.registro.fecha_hora_salida;
+  const extraAbierta =
+    isExtra && !!target.registro && !target.registro.fecha_hora_salida;
 
   const handleDelete = async () => {
     if (!target.registro) return;
     if (
-      !confirm(
-        "¿Eliminar este registro? Esta acción no se puede deshacer.",
-      )
+      !confirm("¿Eliminar este registro? Esta acción no se puede deshacer.")
     ) {
       return;
     }
@@ -251,8 +252,8 @@ export default function EditRegistroModal({
               <AlertCircle className="w-5 h-5 text-orange-600 flex-shrink-0 mt-0.5" />
               <p className="text-sm text-orange-800 dark:text-orange-300">
                 Esta fichada está abierta y bloquea al empleado para marcar
-                cualquier otra entrada. Completá la hora de salida (o
-                eliminá el registro) para desbloquearlo.
+                cualquier otra entrada. Completá la hora de salida (o eliminá el
+                registro) para desbloquearlo.
               </p>
             </div>
           )}
@@ -396,8 +397,8 @@ export default function EditRegistroModal({
 
           <p className="text-xs text-gray-500 dark:text-gray-400">
             Verificá que el cambio no deje dos entradas o dos salidas seguidas
-            para el empleado. RRHH puede corregir datos históricos aunque
-            queden desparejos.
+            para el empleado. RRHH puede corregir datos históricos aunque queden
+            desparejos.
           </p>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -428,7 +429,11 @@ export default function EditRegistroModal({
                 disabled={saving}
                 className="flex items-center gap-2 bg-[#b6c544] hover:bg-[#9fb338] disabled:bg-gray-400 text-white px-4 py-2 rounded-lg text-sm"
               >
-                {isNew ? <Plus className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+                {isNew ? (
+                  <Plus className="w-4 h-4" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
                 {saving ? "Guardando..." : "Guardar"}
               </button>
             </div>

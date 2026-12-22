@@ -30,10 +30,10 @@ self.addEventListener("activate", (event) => {
               console.log("[SW] Eliminando caché antigua:", cacheName);
               return caches.delete(cacheName);
             }
-          })
+          }),
         );
       })
-      .then(() => self.clients.claim()) // Tomar control de todas las pestañas inmediatamente
+      .then(() => self.clients.claim()), // Tomar control de todas las pestañas inmediatamente
   );
 });
 
@@ -97,7 +97,9 @@ self.addEventListener("fetch", (event) => {
         return response;
       })
       .catch(async () => {
-        const cached = await caches.match(event.request, { ignoreSearch: true });
+        const cached = await caches.match(event.request, {
+          ignoreSearch: true,
+        });
         if (cached) return cached;
         if (isNavigation) {
           const home = await caches.match("/");
