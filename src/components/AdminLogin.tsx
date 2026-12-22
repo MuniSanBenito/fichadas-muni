@@ -1,16 +1,16 @@
 "use client";
 
-import { useState, FormEvent } from "react";
-import Link from "next/link";
+import { supabase } from "@/lib/supabase";
 import {
-  Lock,
-  User,
+  AlertCircle,
   Eye,
   EyeOff,
+  Lock,
   ShieldCheck,
-  AlertCircle,
+  User,
 } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import Link from "next/link";
+import { useState, type SubmitEvent } from "react";
 
 interface AdminLoginProps {
   onLoginSuccess: () => void;
@@ -23,7 +23,7 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const handleSubmit = async (e: SubmitEvent) => {
     e.preventDefault();
     setError("");
     setLoading(true);

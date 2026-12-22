@@ -1,14 +1,14 @@
 "use client";
 
+import { type TipoFichada, type TipoJornada } from "@/lib/supabase";
 import {
+  ArrowLeft,
+  Building2,
   CheckCircle,
+  Clock,
   LogIn,
   LogOut,
-  Building2,
-  ArrowLeft,
-  Clock,
 } from "lucide-react";
-import { TipoFichada, TipoJornada } from "@/lib/supabase";
 
 interface FichadaSuccessProps {
   tipoFichada: TipoFichada;
