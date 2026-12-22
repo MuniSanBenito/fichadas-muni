@@ -11,7 +11,8 @@
     "update-pwa": "node update-pwa-version.js",
     "skills": "npx skills@latest update",
     "ncu": "npx npm-check-updates@latest -i",
-    "check": "bun check"
+    "check": "bun check",
+    "fmt:check": "bun fmt --check"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.121.0",
