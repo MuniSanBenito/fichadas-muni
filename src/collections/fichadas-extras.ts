@@ -1,0 +1,51 @@
+import type { CollectionConfig } from "payload";
+
+export const FichadasExtrasCollection: CollectionConfig = {
+  slug: "fichadas-extras",
+  admin: {
+    useAsTitle: "documento",
+  },
+  timestamps: true,
+  fields: [
+    { name: "documento", type: "text", required: true, index: true },
+    { name: "dependenciaIdEntrada", type: "text" },
+    { name: "fotoUrlEntrada", type: "text" },
+    { name: "latitudEntrada", type: "number" },
+    { name: "longitudEntrada", type: "number" },
+    {
+      name: "fechaHoraEntrada",
+      type: "date",
+      required: true,
+      index: true,
+      admin: {
+        date: { pickerAppearance: "dayAndTime" },
+      },
+    },
+    { name: "dependenciaIdSalida", type: "text" },
+    { name: "fotoUrlSalida", type: "text" },
+    { name: "latitudSalida", type: "number" },
+    { name: "longitudSalida", type: "number" },
+    {
+      name: "fechaHoraSalida",
+      type: "date",
+      admin: {
+        date: { pickerAppearance: "dayAndTime" },
+      },
+    },
+    {
+      name: "origen",
+      type: "text",
+      required: true,
+      defaultValue: "App",
+    },
+    { name: "editadoPor", type: "text" },
+    {
+      name: "editadoAt",
+      type: "date",
+      admin: {
+        date: { pickerAppearance: "dayAndTime" },
+      },
+    },
+    { name: "motivoEdicion", type: "textarea" },
+  ],
+};

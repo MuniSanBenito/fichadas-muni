@@ -69,6 +69,9 @@ export interface Config {
   collections: {
     users: User;
     media: Media;
+    dependencias: Dependencia;
+    fichadas: Fichada;
+    'fichadas-extras': FichadasExtra;
     'payload-kv': PayloadKv;
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
@@ -78,6 +81,9 @@ export interface Config {
   collectionsSelect: {
     users: UsersSelect<false> | UsersSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
+    dependencias: DependenciasSelect<false> | DependenciasSelect<true>;
+    fichadas: FichadasSelect<false> | FichadasSelect<true>;
+    'fichadas-extras': FichadasExtrasSelect<false> | FichadasExtrasSelect<true>;
     'payload-kv': PayloadKvSelect<false> | PayloadKvSelect<true>;
     'payload-locked-documents': PayloadLockedDocumentsSelect<false> | PayloadLockedDocumentsSelect<true>;
     'payload-preferences': PayloadPreferencesSelect<false> | PayloadPreferencesSelect<true>;
@@ -163,6 +169,65 @@ export interface Media {
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "dependencias".
+ */
+export interface Dependencia {
+  id: number;
+  nombre: string;
+  codigo: string;
+  direccion?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
+  radioMetros?: number | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fichadas".
+ */
+export interface Fichada {
+  id: number;
+  dependenciaId: string;
+  documento: string;
+  tipo: 'entrada' | 'salida';
+  fotoUrl?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
+  fechaHora: string;
+  origen: string;
+  editadoPor?: string | null;
+  editadoAt?: string | null;
+  motivoEdicion?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fichadas-extras".
+ */
+export interface FichadasExtra {
+  id: number;
+  documento: string;
+  dependenciaIdEntrada?: string | null;
+  fotoUrlEntrada?: string | null;
+  latitudEntrada?: number | null;
+  longitudEntrada?: number | null;
+  fechaHoraEntrada: string;
+  dependenciaIdSalida?: string | null;
+  fotoUrlSalida?: string | null;
+  latitudSalida?: number | null;
+  longitudSalida?: number | null;
+  fechaHoraSalida?: string | null;
+  origen: string;
+  editadoPor?: string | null;
+  editadoAt?: string | null;
+  motivoEdicion?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "payload-kv".
  */
 export interface PayloadKv {
@@ -192,6 +257,18 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'media';
         value: number | Media;
+      } | null)
+    | ({
+        relationTo: 'dependencias';
+        value: number | Dependencia;
+      } | null)
+    | ({
+        relationTo: 'fichadas';
+        value: number | Fichada;
+      } | null)
+    | ({
+        relationTo: 'fichadas-extras';
+        value: number | FichadasExtra;
       } | null);
   globalSlug?: string | null;
   user: {
@@ -274,6 +351,62 @@ export interface MediaSelect<T extends boolean = true> {
   height?: T;
   focalX?: T;
   focalY?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "dependencias_select".
+ */
+export interface DependenciasSelect<T extends boolean = true> {
+  nombre?: T;
+  codigo?: T;
+  direccion?: T;
+  latitud?: T;
+  longitud?: T;
+  radioMetros?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fichadas_select".
+ */
+export interface FichadasSelect<T extends boolean = true> {
+  dependenciaId?: T;
+  documento?: T;
+  tipo?: T;
+  fotoUrl?: T;
+  latitud?: T;
+  longitud?: T;
+  fechaHora?: T;
+  origen?: T;
+  editadoPor?: T;
+  editadoAt?: T;
+  motivoEdicion?: T;
+  updatedAt?: T;
+  createdAt?: T;
+}
+/**
+ * This interface was referenced by `Config`'s JSON-Schema
+ * via the `definition` "fichadas-extras_select".
+ */
+export interface FichadasExtrasSelect<T extends boolean = true> {
+  documento?: T;
+  dependenciaIdEntrada?: T;
+  fotoUrlEntrada?: T;
+  latitudEntrada?: T;
+  longitudEntrada?: T;
+  fechaHoraEntrada?: T;
+  dependenciaIdSalida?: T;
+  fotoUrlSalida?: T;
+  latitudSalida?: T;
+  longitudSalida?: T;
+  fechaHoraSalida?: T;
+  origen?: T;
+  editadoPor?: T;
+  editadoAt?: T;
+  motivoEdicion?: T;
+  updatedAt?: T;
+  createdAt?: T;
 }
 /**
  * This interface was referenced by `Config`'s JSON-Schema

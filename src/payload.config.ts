@@ -2,6 +2,9 @@ import { postgresAdapter } from "@payloadcms/db-postgres";
 import path from "path";
 import { buildConfig } from "payload";
 import { fileURLToPath } from "url";
+import { DependenciasCollection } from "./collections/dependencias";
+import { FichadasExtrasCollection } from "./collections/fichadas-extras";
+import { FichadasCollection } from "./collections/fichadas";
 import { MediaCollection } from "./collections/media";
 import { UsersCollection } from "./collections/users";
 
@@ -14,7 +17,13 @@ export default buildConfig({
   admin: {
     user: UsersCollection.slug,
   },
-  collections: [UsersCollection, MediaCollection],
+  collections: [
+    UsersCollection,
+    MediaCollection,
+    DependenciasCollection,
+    FichadasCollection,
+    FichadasExtrasCollection,
+  ],
   secret: process.env.PAYLOAD_SECRET || "",
   db: postgresAdapter({
     pool: {
