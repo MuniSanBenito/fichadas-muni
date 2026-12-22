@@ -2,6 +2,7 @@ import { postgresAdapter } from "@payloadcms/db-postgres";
 import path from "path";
 import { buildConfig } from "payload";
 import { fileURLToPath } from "url";
+import { MediaCollection } from "./collections/media";
 import { UsersCollection } from "./collections/users";
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -13,7 +14,7 @@ export default buildConfig({
   admin: {
     user: UsersCollection.slug,
   },
-  collections: [UsersCollection],
+  collections: [UsersCollection, MediaCollection],
   secret: process.env.PAYLOAD_SECRET || "",
   db: postgresAdapter({
     pool: {
