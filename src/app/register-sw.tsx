@@ -98,19 +98,6 @@ export default function RegisterSW() {
         animation: "slideUp 0.3s ease-out",
       }}
     >
-      <style jsx global>{`
-        @keyframes slideUp {
-          from {
-            transform: translateX(-50%) translateY(100px);
-            opacity: 0;
-          }
-          to {
-            transform: translateX(-50%) translateY(0);
-            opacity: 1;
-          }
-        }
-      `}</style>
-
       <span style={{ flex: 1, fontSize: "14px", fontWeight: "500" }}>
         Nueva versión disponible
       </span>

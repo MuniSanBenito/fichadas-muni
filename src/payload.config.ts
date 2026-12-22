@@ -7,6 +7,12 @@ import { UsersCollection } from "./collections/users";
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default buildConfig({
+  routes: {
+    admin: "/payload",
+  },
+  admin: {
+    user: UsersCollection.slug,
+  },
   collections: [UsersCollection],
   secret: process.env.PAYLOAD_SECRET || "",
   db: postgresAdapter({
@@ -16,5 +22,8 @@ export default buildConfig({
   }),
   typescript: {
     outputFile: path.resolve(dirname, "payload-types.ts"),
+  },
+  graphQL: {
+    disable: true,
   },
 });

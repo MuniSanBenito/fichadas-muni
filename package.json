@@ -14,7 +14,8 @@
     "ncu": "npx npm-check-updates@latest -i",
     "check": "bun check",
     "fmt:check": "bun fmt --check",
-    "generate:types": "npx --yes payload generate:types"
+    "generate:types": "npx --yes payload generate:types",
+    "generate:importmap": "npx --yes payload generate:importmap"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.97.0",
