@@ -5,8 +5,8 @@ export const FichadasCollection: CollectionConfig = {
   access: {
     read: () => true,
     create: () => true,
-    update: () => true,
-    delete: () => true,
+    update: ({ req: { user } }) => Boolean(user),
+    delete: ({ req: { user } }) => Boolean(user),
   },
   admin: {
     useAsTitle: "documento",

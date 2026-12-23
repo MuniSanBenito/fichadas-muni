@@ -5,6 +5,8 @@ export const MediaCollection: CollectionConfig = {
   access: {
     read: () => true,
     create: () => true,
+    update: ({ req: { user } }) => Boolean(user),
+    delete: ({ req: { user } }) => Boolean(user),
   },
   labels: {
     singular: "Media",
