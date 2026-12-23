@@ -50,6 +50,18 @@ function isErrorWithCode(error: unknown): error is ErrorWithCode {
 export const handleSupabaseError = (error: unknown): string => {
   if (!error) return "Error desconocido";
 
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "status" in error &&
+    (error as { status?: number }).status === 429
+  ) {
+    const message = error instanceof Error ? error.message : "";
+    return (
+      message || "Demasiados intentos. Esperá un momento e intentá de nuevo."
+    );
+  }
+
   if (!isErrorWithCode(error)) {
     return "Error al procesar la solicitud. Intenta nuevamente.";
   }

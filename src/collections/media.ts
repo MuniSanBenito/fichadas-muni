@@ -1,3 +1,4 @@
+import { enforcePublicWriteRateLimit } from "../lib/payload/rateLimit";
 import type { CollectionConfig } from "payload";
 
 export const MediaCollection: CollectionConfig = {
@@ -13,6 +14,16 @@ export const MediaCollection: CollectionConfig = {
     plural: "Media",
   },
   dbName: "media",
+  hooks: {
+    beforeChange: [
+      ({ req, data, operation }) => {
+        if (operation === "create") {
+          enforcePublicWriteRateLimit(req);
+        }
+        return data;
+      },
+    ],
+  },
   upload: {
     crop: false,
     mimeTypes: ["image/*"],

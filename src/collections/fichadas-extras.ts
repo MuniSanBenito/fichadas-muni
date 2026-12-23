@@ -1,3 +1,4 @@
+import { enforcePublicWriteRateLimit } from "../lib/payload/rateLimit";
 import type { CollectionConfig } from "payload";
 
 export const FichadasExtrasCollection: CollectionConfig = {
@@ -10,6 +11,19 @@ export const FichadasExtrasCollection: CollectionConfig = {
   },
   admin: {
     useAsTitle: "documento",
+  },
+  hooks: {
+    beforeChange: [
+      ({ req, data, operation, originalDoc }) => {
+        if (operation === "create" || operation === "update") {
+          enforcePublicWriteRateLimit(
+            req,
+            data?.documento ?? originalDoc?.documento,
+          );
+        }
+        return data;
+      },
+    ],
   },
   timestamps: true,
   fields: [
