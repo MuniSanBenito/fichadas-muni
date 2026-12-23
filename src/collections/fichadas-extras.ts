@@ -6,6 +6,7 @@ export const FichadasExtrasCollection: CollectionConfig = {
     read: () => true,
     create: () => true,
     update: () => true,
+    delete: () => true,
   },
   admin: {
     useAsTitle: "documento",

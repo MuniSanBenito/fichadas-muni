@@ -4,6 +4,9 @@ export const DependenciasCollection: CollectionConfig = {
   slug: "dependencias",
   access: {
     read: () => true,
+    create: () => true,
+    update: () => true,
+    delete: () => true,
   },
   admin: {
     useAsTitle: "nombre",

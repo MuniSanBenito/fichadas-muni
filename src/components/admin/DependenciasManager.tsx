@@ -12,8 +12,21 @@ import {
   Loader2,
   Navigation,
 } from "lucide-react";
-import { supabase, type Dependencia } from "@/lib/supabase";
+import { sdk } from "@/lib/payload/client";
+import type { Dependencia } from "@/lib/supabase";
+import type { Dependencia as PayloadDependencia } from "@/payload-types";
 import { handleSupabaseError, logger } from "@/lib/utils";
+
+const mapDependencia = (doc: PayloadDependencia): Dependencia => ({
+  id: String(doc.id),
+  nombre: doc.nombre,
+  codigo: doc.codigo,
+  direccion: doc.direccion ?? undefined,
+  latitud: doc.latitud ?? undefined,
+  longitud: doc.longitud ?? undefined,
+  radio_metros: doc.radioMetros ?? undefined,
+  created_at: doc.createdAt,
+});
 
 interface DependenciaFormData {
   id?: string;
@@ -63,13 +76,13 @@ export default function DependenciasManager() {
   const loadDependencias = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error: fetchError } = await supabase
-        .from("dependencias")
-        .select("*")
-        .order("nombre");
-
-      if (fetchError) throw fetchError;
-      setDependencias(data || []);
+      const { docs } = await sdk.find({
+        collection: "dependencias",
+        limit: 100,
+        sort: "nombre",
+        depth: 0,
+      });
+      setDependencias(docs.map(mapDependencia));
     } catch (err) {
       logger.error("Error cargando dependencias:", err);
       setError(handleSupabaseError(err));
@@ -236,31 +249,27 @@ export default function DependenciasManager() {
     setSaving(true);
 
     try {
-      const dataToSave = {
+      const data = {
         nombre: formData.nombre.trim(),
         codigo: formData.codigo.trim(),
         latitud: formData.latitud,
         longitud: formData.longitud,
-        radio_metros: formData.radio_metros,
+        radioMetros: formData.radio_metros,
         direccion: formData.direccion?.trim() || null,
       };
 
       if (editingId) {
-        // Actualizar
-        const { error: updateError } = await supabase
-          .from("dependencias")
-          .update(dataToSave)
-          .eq("id", editingId);
-
-        if (updateError) throw updateError;
+        await sdk.update({
+          collection: "dependencias",
+          id: Number(editingId),
+          data,
+        });
         setSuccess("Dependencia actualizada correctamente");
       } else {
-        // Crear nueva
-        const { error: insertError } = await supabase
-          .from("dependencias")
-          .insert([dataToSave]);
-
-        if (insertError) throw insertError;
+        await sdk.create({
+          collection: "dependencias",
+          data,
+        });
         setSuccess("Dependencia creada correctamente");
       }
 
@@ -307,12 +316,10 @@ export default function DependenciasManager() {
 
     try {
       setLoading(true);
-      const { error: deleteError } = await supabase
-        .from("dependencias")
-        .delete()
-        .eq("id", id);
-
-      if (deleteError) throw deleteError;
+      await sdk.delete({
+        collection: "dependencias",
+        id: Number(id),
+      });
 
       setSuccess("Dependencia eliminada correctamente");
       await loadDependencias();

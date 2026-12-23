@@ -104,18 +104,10 @@ export default function EditRegistroModal({
     setSaving(true);
     setError("");
     try {
-      if (isExtra) {
-        const { error: delError } = await supabase
-          .from("fichadas_extras")
-          .delete()
-          .eq("id", target.registro.id);
-        if (delError) throw delError;
-      } else {
-        await sdk.delete({
-          collection: "fichadas",
-          id: Number(target.registro.id),
-        });
-      }
+      await sdk.delete({
+        collection: isExtra ? "fichadas-extras" : "fichadas",
+        id: Number(target.registro.id),
+      });
       onSaved();
       onClose();
     } catch (err) {
@@ -161,26 +153,28 @@ export default function EditRegistroModal({
           return;
         }
 
-        const payload = {
+        const data = {
           documento: dni,
-          dependencia_id_entrada: depEntrada,
-          fecha_hora_entrada: entradaIso,
-          dependencia_id_salida: depSalida || null,
-          fecha_hora_salida: salidaIso,
-          ...audit,
+          dependenciaEntrada: Number(depEntrada),
+          fechaHoraEntrada: entradaIso,
+          dependenciaSalida: depSalida ? Number(depSalida) : null,
+          fechaHoraSalida: salidaIso,
+          editadoPor: email,
+          editadoAt: audit.editado_at,
+          motivoEdicion: audit.motivo_edicion,
         };
 
         if (isNew) {
-          const { error: insertError } = await supabase
-            .from("fichadas_extras")
-            .insert([{ ...payload, origen: "Manual_RRHH" }]);
-          if (insertError) throw insertError;
+          await sdk.create({
+            collection: "fichadas-extras",
+            data: { ...data, origen: "Manual_RRHH" },
+          });
         } else {
-          const { error: updateError } = await supabase
-            .from("fichadas_extras")
-            .update(payload)
-            .eq("id", target.registro!.id);
-          if (updateError) throw updateError;
+          await sdk.update({
+            collection: "fichadas-extras",
+            id: Number(target.registro!.id),
+            data,
+          });
         }
       } else {
         const fechaIso = fromLocalInput(fechaHora);
