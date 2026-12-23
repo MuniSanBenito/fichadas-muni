@@ -7,8 +7,6 @@ import { sdk } from "@/lib/payload/client";
 import {
   supabase,
   type FichadaInsert,
-  type FichadaExtraInsert,
-  type FichadaExtraCierre,
   type Dependencia,
   type TipoFichada,
   type TipoJornada,
@@ -53,6 +51,8 @@ interface FichadaExitosa {
   tipoJornada: TipoJornada;
   dependenciaNombre: string;
 }
+
+type DependenciaForm = Dependencia & { payloadId: number };
 
 // Etapas de progreso durante el submit para dar feedback claro al usuario
 type SubmitStage = "afinando" | "subiendo" | "guardando";
@@ -300,8 +300,8 @@ export default function FichadasForm() {
   const [estadoEmpleado, setEstadoEmpleado] = useState<EstadoEmpleado | null>(
     null,
   );
-  const [dependencia, setDependencia] = useState<Dependencia | null>(null);
-  const [dependencias, setDependencias] = useState<Dependencia[]>([]);
+  const [dependencia, setDependencia] = useState<DependenciaForm | null>(null);
+  const [dependencias, setDependencias] = useState<DependenciaForm[]>([]);
   const [tipoFichada, setTipoFichada] = useState<TipoFichada>("entrada");
   const [tipoJornada, setTipoJornada] = useState<TipoJornada>("normal");
   const [location, setLocation] = useState<LecturaGps | null>(null);
@@ -331,8 +331,8 @@ export default function FichadasForm() {
   const dependenciaManualRef = useRef(false);
   const refrescoManualRef = useRef(false);
   const refrescoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dependenciaRef = useRef<Dependencia | null>(null);
-  const dependenciasRef = useRef<Dependencia[]>([]);
+  const dependenciaRef = useRef<DependenciaForm | null>(null);
+  const dependenciasRef = useRef<DependenciaForm[]>([]);
   const photoPreviewRef = useRef("");
   dependenciaRef.current = dependencia;
   dependenciasRef.current = dependencias;
@@ -566,7 +566,7 @@ export default function FichadasForm() {
         sort: "nombre",
         depth: 0,
       });
-      const mapped: Dependencia[] = [];
+      const mapped: DependenciaForm[] = [];
       for (const doc of docs) {
         const supabaseId = supabaseIdPorCodigo[doc.codigo];
         if (!supabaseId) {
@@ -575,6 +575,7 @@ export default function FichadasForm() {
         }
         mapped.push({
           id: supabaseId,
+          payloadId: doc.id,
           nombre: doc.nombre,
           codigo: doc.codigo,
           direccion: doc.direccion ?? undefined,
@@ -800,103 +801,122 @@ export default function FichadasForm() {
           tipoJornada === "extra" ? `extra-${tipoFichada}` : tipoFichada;
         const fileName = `${Date.now()}-${dniSanitizado}-${jornadaTag}.${ext}`;
 
-        const [uploadSettled, estadoSettled] = await Promise.allSettled([
-          supabase.storage.from("fotos-fichadas").upload(fileName, photoBlob, {
-            contentType,
-          }),
-          getEstadoEmpleado(dniSanitizado),
-        ]);
+        let tipoPersistido: TipoFichada = tipoFichada;
 
-        if (uploadSettled.status === "rejected") throw uploadSettled.reason;
-        if (uploadSettled.value.error) throw uploadSettled.value.error;
+        if (tipoJornada === "extra") {
+          const [mediaSettled, estadoSettled] = await Promise.allSettled([
+            sdk.create({
+              collection: "media",
+              data: {},
+              file: new File([photoBlob], fileName, { type: contentType }),
+            }),
+            getEstadoEmpleado(dniSanitizado),
+          ]);
 
-        if (estadoSettled.status === "rejected") {
-          await borrarFotoHuerfana(fileName);
-          throw estadoSettled.reason;
-        }
+          if (mediaSettled.status === "rejected") throw mediaSettled.reason;
+          if (estadoSettled.status === "rejected") throw estadoSettled.reason;
 
-        const estado = estadoSettled.value;
-        const validacion = validarAccion(estado, tipoJornada, tipoFichada);
-        if (validacion.alerta) {
-          setAlerta(validacion.alerta);
-        }
+          const media = mediaSettled.value;
+          const estado = estadoSettled.value;
+          const validacion = validarAccion(estado, tipoJornada, tipoFichada);
+          if (validacion.alerta) {
+            setAlerta(validacion.alerta);
+          }
 
-        // Extra + salida sin sesión: se abre una entrada extra en vez de trabar
-        const extraComoEntrada =
-          tipoJornada === "extra" &&
-          tipoFichada === "salida" &&
-          !estado.extraAbierta;
-        const tipoPersistido: TipoFichada = extraComoEntrada
-          ? "entrada"
-          : tipoFichada;
+          const extraComoEntrada =
+            tipoFichada === "salida" && !estado.extraAbierta;
+          tipoPersistido = extraComoEntrada ? "entrada" : tipoFichada;
 
-        const { data: urlData } = supabase.storage
-          .from("fotos-fichadas")
-          .getPublicUrl(fileName);
+          setSubmitStage("guardando");
 
-        setSubmitStage("guardando");
-
-        try {
-          if (tipoJornada === "extra") {
-            if (tipoPersistido === "entrada") {
-              const extraData: FichadaExtraInsert = {
+          if (tipoPersistido === "entrada") {
+            logger.log("Enviando fichada extra (entrada) a Payload");
+            await sdk.create({
+              collection: "fichadas-extras",
+              data: {
                 documento: dniSanitizado,
-                dependencia_id_entrada: dependencia.id,
-                foto_url_entrada: urlData.publicUrl,
-                latitud_entrada: coords.lat,
-                longitud_entrada: coords.lng,
-              };
-              logger.log("Enviando fichada extra (entrada):", extraData);
-              const { error: insertError } = await supabase
-                .from("fichadas_extras")
-                .insert([extraData]);
-              if (insertError) throw insertError;
-            } else {
-              const extraAbierta = estado.extraAbierta;
-              const cierre: FichadaExtraCierre = {
-                dependencia_id_salida: dependencia.id,
-                foto_url_salida: urlData.publicUrl,
-                latitud_salida: coords.lat,
-                longitud_salida: coords.lng,
-                fecha_hora_salida: new Date().toISOString(),
-              };
-              logger.log("Cerrando fichada extra:", cierre);
-              const { data: updated, error: updateError } = await supabase
-                .from("fichadas_extras")
-                .update(cierre)
-                .eq("id", extraAbierta!.id)
-                .is("fecha_hora_salida", null)
-                .select("id");
-              if (updateError) throw updateError;
-              if (!updated || updated.length === 0) {
-                await borrarFotoHuerfana(fileName);
-                setError(
-                  "La fichada de horas extras ya fue cerrada. Actualizá e intentá de nuevo.",
-                );
-                return;
-              }
-            }
+                dependenciaEntrada: dependencia.payloadId,
+                fotoEntrada: media.id,
+                latitudEntrada: coords.lat,
+                longitudEntrada: coords.lng,
+                fechaHoraEntrada: new Date().toISOString(),
+                origen: "App",
+              },
+            });
           } else {
-            const fichadaData: FichadaInsert = {
-              dependencia_id: dependencia.id,
-              documento: dniSanitizado,
-              tipo: tipoPersistido,
-              foto_url: urlData.publicUrl,
-              latitud: coords.lat,
-              longitud: coords.lng,
-            };
+            const extraId = Number(estado.extraAbierta!.id);
+            const abierta = await sdk.findByID({
+              collection: "fichadas-extras",
+              id: extraId,
+              depth: 0,
+            });
+            if (abierta.fechaHoraSalida) {
+              setError(
+                "La fichada de horas extras ya fue cerrada. Actualizá e intentá de nuevo.",
+              );
+              return;
+            }
+            logger.log("Cerrando fichada extra en Payload", extraId);
+            await sdk.update({
+              collection: "fichadas-extras",
+              id: extraId,
+              data: {
+                dependenciaSalida: dependencia.payloadId,
+                fotoSalida: media.id,
+                latitudSalida: coords.lat,
+                longitudSalida: coords.lng,
+                fechaHoraSalida: new Date().toISOString(),
+              },
+            });
+          }
+        } else {
+          const [uploadSettled, estadoSettled] = await Promise.allSettled([
+            supabase.storage
+              .from("fotos-fichadas")
+              .upload(fileName, photoBlob, { contentType }),
+            getEstadoEmpleado(dniSanitizado),
+          ]);
 
-            logger.log("Enviando fichada:", fichadaData);
+          if (uploadSettled.status === "rejected") throw uploadSettled.reason;
+          if (uploadSettled.value.error) throw uploadSettled.value.error;
 
+          if (estadoSettled.status === "rejected") {
+            await borrarFotoHuerfana(fileName);
+            throw estadoSettled.reason;
+          }
+
+          const estado = estadoSettled.value;
+          const validacion = validarAccion(estado, tipoJornada, tipoFichada);
+          if (validacion.alerta) {
+            setAlerta(validacion.alerta);
+          }
+
+          const { data: urlData } = supabase.storage
+            .from("fotos-fichadas")
+            .getPublicUrl(fileName);
+
+          setSubmitStage("guardando");
+
+          const fichadaData: FichadaInsert = {
+            dependencia_id: dependencia.id,
+            documento: dniSanitizado,
+            tipo: tipoPersistido,
+            foto_url: urlData.publicUrl,
+            latitud: coords.lat,
+            longitud: coords.lng,
+          };
+
+          logger.log("Enviando fichada:", fichadaData);
+
+          try {
             const { error: insertError } = await supabase
               .from("fichadas")
               .insert([fichadaData]);
-
             if (insertError) throw insertError;
+          } catch (insertErr) {
+            await borrarFotoHuerfana(fileName);
+            throw insertErr;
           }
-        } catch (insertErr) {
-          await borrarFotoHuerfana(fileName);
-          throw insertErr;
         }
 
         // Éxito: revocar ObjectURL y limpiar estado

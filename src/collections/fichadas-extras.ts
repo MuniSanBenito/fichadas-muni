@@ -4,6 +4,8 @@ export const FichadasExtrasCollection: CollectionConfig = {
   slug: "fichadas-extras",
   access: {
     read: () => true,
+    create: () => true,
+    update: () => true,
   },
   admin: {
     useAsTitle: "documento",
