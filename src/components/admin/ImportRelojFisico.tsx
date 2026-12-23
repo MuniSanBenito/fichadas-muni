@@ -11,7 +11,9 @@ import {
   LogIn,
   LogOut,
 } from "lucide-react";
-import { supabase, type Dependencia } from "@/lib/supabase";
+import { sdk } from "@/lib/payload/client";
+import type { Dependencia } from "@/lib/supabase";
+import type { Where } from "payload";
 import { logger } from "@/lib/utils";
 import {
   attachDependencias,
@@ -200,64 +202,79 @@ export default function ImportRelojFisico({
 
       for (let d = 0; d < documentosUnicos.length; d += DOC_CHUNK) {
         const docs = documentosUnicos.slice(d, d + DOC_CHUNK);
-        let offset = 0;
-        let hasMore = true;
-        while (hasMore) {
-          let existingQuery = supabase
-            .from("fichadas")
-            .select("documento, fecha_hora, tipo")
-            .in("documento", docs);
+        const and: Where[] = [{ documento: { in: docs } }];
+        if (paddedRange) {
+          and.push({
+            fechaHora: {
+              greater_than_equal: toArgentinaIso(paddedRange.min),
+            },
+          });
+          and.push({
+            fechaHora: { less_than_equal: toArgentinaIso(paddedRange.max) },
+          });
+        }
 
-          if (paddedRange) {
-            existingQuery = existingQuery
-              .gte("fecha_hora", toArgentinaIso(paddedRange.min))
-              .lte("fecha_hora", toArgentinaIso(paddedRange.max));
-          }
-
-          const { data, error: fetchError } = await existingQuery.range(
-            offset,
-            offset + PAGE_SIZE - 1,
+        let page = 1;
+        let totalPages = 1;
+        while (page <= totalPages) {
+          const result = await sdk.find({
+            collection: "fichadas",
+            where: { and },
+            limit: PAGE_SIZE,
+            page,
+            depth: 0,
+            select: { documento: true, fechaHora: true, tipo: true },
+          });
+          existingFichadas.push(
+            ...result.docs.map((doc) => ({
+              documento: doc.documento,
+              fecha_hora: doc.fechaHora,
+              tipo: doc.tipo,
+            })),
           );
-          if (fetchError) throw fetchError;
-          if (!data || data.length === 0) {
-            hasMore = false;
-          } else {
-            existingFichadas.push(...data);
-            offset += PAGE_SIZE;
-            if (data.length < PAGE_SIZE) hasMore = false;
-          }
+          totalPages = result.totalPages || 1;
+          if (result.docs.length === 0) break;
+          page += 1;
         }
       }
 
       const { toInsert, duplicados } = filterAgainstExisting(
         ready as ParsedRelojRecord[],
-        existingFichadas || [],
+        existingFichadas,
       );
       importResult.duplicados = duplicados;
 
-      const BATCH_SIZE = 100;
+      const BATCH_SIZE = 20;
       for (let i = 0; i < toInsert.length; i += BATCH_SIZE) {
-        const batch = toInsert.slice(i, i + BATCH_SIZE).map((record) => ({
-          documento: record.documento,
-          tipo: record.tipo!,
-          fecha_hora: toArgentinaIso(record.fecha_hora),
-          dependencia_id: record.dependenciaId!,
-          origen: "Reloj_Fisico",
-        }));
-        const { error: insertError } = await supabase
-          .from("fichadas")
-          .insert(batch);
+        const batch = toInsert.slice(i, i + BATCH_SIZE);
+        const settled = await Promise.allSettled(
+          batch.map((record) =>
+            sdk.create({
+              collection: "fichadas",
+              data: {
+                documento: record.documento,
+                tipo: record.tipo!,
+                fechaHora: toArgentinaIso(record.fecha_hora),
+                dependencia: Number(record.dependenciaId),
+                origen: "Reloj_Fisico",
+              },
+            }),
+          ),
+        );
 
-        if (insertError) {
-          importResult.errores += batch.length;
-          if (importResult.detallesErrores.length < 10) {
-            importResult.detallesErrores.push(
-              `Batch ${i / BATCH_SIZE + 1}: ${insertError.message}`,
-            );
+        for (const item of settled) {
+          if (item.status === "fulfilled") {
+            importResult.insertados += 1;
+          } else {
+            importResult.errores += 1;
+            if (importResult.detallesErrores.length < 10) {
+              const reason = item.reason;
+              const message =
+                reason instanceof Error ? reason.message : String(reason);
+              importResult.detallesErrores.push(message);
+            }
+            logger.error("Error insertando fichada de reloj:", item.reason);
           }
-          logger.error("Error insertando batch:", insertError);
-        } else {
-          importResult.insertados += batch.length;
         }
 
         setProgress({

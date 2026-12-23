@@ -1,50 +1,12 @@
 "use client";
 
-import { Suspense, useState, useEffect } from "react";
-import { supabase } from "@/lib/supabase";
+import { Suspense } from "react";
 import AdminPanel from "@/components/AdminPanel";
 import AdminLogin from "@/components/AdminLogin";
+import { useAuth } from "@/hooks/useAuth";
 
 function AdminGate() {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    checkUser();
-
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (event === "SIGNED_IN" && session) {
-          setIsAuthenticated(true);
-        } else if (event === "SIGNED_OUT") {
-          setIsAuthenticated(false);
-        }
-      },
-    );
-
-    return () => {
-      authListener?.subscription.unsubscribe();
-    };
-  }, []);
-
-  const checkUser = async () => {
-    try {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (session?.user) {
-        setIsAuthenticated(true);
-      }
-    } catch (error) {
-      console.error("Error al verificar sesión:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleLoginSuccess = () => {
-    setIsAuthenticated(true);
-  };
+  const { isAuthenticated, isLoading, signIn, signOut } = useAuth();
 
   if (isLoading) {
     return (
@@ -60,9 +22,9 @@ function AdminGate() {
   }
 
   return isAuthenticated ? (
-    <AdminPanel />
+    <AdminPanel onLogout={signOut} />
   ) : (
-    <AdminLogin onLoginSuccess={handleLoginSuccess} />
+    <AdminLogin onLogin={signIn} />
   );
 }
 

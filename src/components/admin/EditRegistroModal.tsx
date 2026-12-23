@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { X, Save, Trash2, AlertCircle, Plus } from "lucide-react";
 import { sdk } from "@/lib/payload/client";
 import {
-  supabase,
   type Dependencia,
   type Fichada,
   type FichadaExtra,
@@ -39,8 +38,12 @@ const fromLocalInput = (val: string): string | null => {
 };
 
 async function getEditorEmail(): Promise<string> {
-  const { data } = await supabase.auth.getUser();
-  return data.user?.email || "rrhh";
+  try {
+    const me = await sdk.me({ collection: "users" });
+    return me.user?.email || "rrhh";
+  } catch {
+    return "rrhh";
+  }
 }
 
 export default function EditRegistroModal({

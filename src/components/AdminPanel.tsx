@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { supabase } from "@/lib/supabase";
 import { APP_VERSION } from "@/lib/version";
 import { FileText, RefreshCw, ArrowLeft, LogOut } from "lucide-react";
 import AdminTabs, {
@@ -13,14 +12,18 @@ import TabJornadaNormal from "./admin/TabJornadaNormal";
 import TabHorasExtras from "./admin/TabHorasExtras";
 import TabConfiguracion from "./admin/TabConfiguracion";
 
-export default function AdminPanel() {
+interface AdminPanelProps {
+  onLogout: () => Promise<unknown>;
+}
+
+export default function AdminPanel({ onLogout }: AdminPanelProps) {
   const initialTab = useInitialAdminTab();
   const [tab, setTab] = useState<AdminTabId>(initialTab);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const handleLogout = async () => {
     if (confirm("¿Está seguro que desea cerrar sesión?")) {
-      await supabase.auth.signOut();
+      await onLogout();
       window.location.href = "/admin";
     }
   };

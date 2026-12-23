@@ -1,10 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { supabase, type Dependencia } from "@/lib/supabase";
+import { sdk } from "@/lib/payload/client";
+import type { Dependencia } from "@/lib/supabase";
+import type { Dependencia as PayloadDependencia } from "@/payload-types";
 import { logger } from "@/lib/utils";
 import DependenciasManager from "./DependenciasManager";
 import ImportRelojFisico from "./ImportRelojFisico";
+
+const mapDependencia = (doc: PayloadDependencia): Dependencia => ({
+  id: String(doc.id),
+  nombre: doc.nombre,
+  codigo: doc.codigo,
+  direccion: doc.direccion ?? undefined,
+  latitud: doc.latitud ?? undefined,
+  longitud: doc.longitud ?? undefined,
+  radio_metros: doc.radioMetros ?? undefined,
+  created_at: doc.createdAt,
+});
 
 interface TabConfiguracionProps {
   refreshKey: number;
@@ -17,12 +30,13 @@ export default function TabConfiguracion({
 
   const loadDependencias = async () => {
     try {
-      const { data, error } = await supabase
-        .from("dependencias")
-        .select("*")
-        .order("nombre");
-      if (error) throw error;
-      setDependencias(data || []);
+      const { docs } = await sdk.find({
+        collection: "dependencias",
+        limit: 100,
+        sort: "nombre",
+        depth: 0,
+      });
+      setDependencias(docs.map(mapDependencia));
     } catch (err) {
       logger.error("Error cargando dependencias:", err);
     }

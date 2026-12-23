@@ -1,6 +1,5 @@
 "use client";
 
-import { supabase } from "@/lib/supabase";
 import {
   AlertCircle,
   Eye,
@@ -13,10 +12,13 @@ import Link from "next/link";
 import { useState, type SubmitEvent } from "react";
 
 interface AdminLoginProps {
-  onLoginSuccess: () => void;
+  onLogin: (
+    email: string,
+    password: string,
+  ) => Promise<{ success: boolean; error?: string }>;
 }
 
-export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
+export default function AdminLogin({ onLogin }: AdminLoginProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -29,36 +31,14 @@ export default function AdminLogin({ onLoginSuccess }: AdminLoginProps) {
     setLoading(true);
 
     try {
-      // Autenticar con Supabase
-      const { data, error: authError } = await supabase.auth.signInWithPassword(
-        {
-          email,
-          password,
-        },
-      );
-
-      if (authError) {
-        throw authError;
-      }
-
-      if (data.user) {
-        // Login exitoso
-        onLoginSuccess();
+      const result = await onLogin(email, password);
+      if (!result.success) {
+        setError(result.error || "Error al iniciar sesión");
+        setPassword("");
       }
     } catch (err: unknown) {
       console.error("Error de autenticación:", err);
-
-      // Mensajes de error personalizados
-      const errorMessage =
-        err instanceof Error ? err.message : "Error desconocido";
-      if (errorMessage.includes("Invalid login credentials")) {
-        setError("Email o contraseña incorrectos");
-      } else if (errorMessage.includes("Email not confirmed")) {
-        setError("Email no verificado. Contacta al administrador del sistema");
-      } else {
-        setError(errorMessage || "Error al iniciar sesión");
-      }
-
+      setError(err instanceof Error ? err.message : "Error al iniciar sesión");
       setPassword("");
     } finally {
       setLoading(false);

@@ -1,51 +1,46 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { supabase } from "@/lib/supabase";
+import { sdk } from "@/lib/payload/client";
 import { logger } from "@/lib/utils";
-import type { User, Session } from "@supabase/supabase-js";
+import type { User } from "@/payload-types";
 
 export interface AuthState {
   user: User | null;
-  session: Session | null;
   isAuthenticated: boolean;
   isLoading: boolean;
   error: string | null;
 }
 
+const unauthenticated: AuthState = {
+  user: null,
+  isAuthenticated: false,
+  isLoading: false,
+  error: null,
+};
+
 export function useAuth() {
   const [state, setState] = useState<AuthState>({
-    user: null,
-    session: null,
-    isAuthenticated: false,
+    ...unauthenticated,
     isLoading: true,
-    error: null,
   });
 
   const checkSession = useCallback(async () => {
     try {
-      const {
-        data: { session },
-        error,
-      } = await supabase.auth.getSession();
-
-      if (error) throw error;
-
-      setState((prev) => ({
-        ...prev,
-        user: session?.user ?? null,
-        session,
-        isAuthenticated: !!session?.user,
-        isLoading: false,
-        error: null,
-      }));
+      const me = await sdk.me({ collection: "users" });
+      if (me.user) {
+        setState({
+          user: me.user,
+          isAuthenticated: true,
+          isLoading: false,
+          error: null,
+        });
+        return;
+      }
+      setState(unauthenticated);
     } catch (error) {
       logger.error("Error al verificar sesión:", error);
-      setState((prev) => ({
-        ...prev,
-        isLoading: false,
-        error: "Error al verificar la sesión",
-      }));
+      setState(unauthenticated);
     }
   }, []);
 
@@ -53,45 +48,40 @@ export function useAuth() {
     setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
     try {
-      const { data, error } = await supabase.auth.signInWithPassword({
-        email,
-        password,
+      const result = await sdk.login({
+        collection: "users",
+        data: { email, password },
       });
 
-      if (error) throw error;
-
-      setState((prev) => ({
-        ...prev,
-        user: data.user,
-        session: data.session,
+      setState({
+        user: result.user,
         isAuthenticated: true,
         isLoading: false,
         error: null,
-      }));
+      });
 
-      return { success: true };
+      return { success: true as const };
     } catch (error: unknown) {
       logger.error("Error de autenticación:", error);
 
+      const raw = error instanceof Error ? error.message : "";
       let errorMessage = "Error al iniciar sesión";
-      if (error instanceof Error) {
-        if (error.message.includes("Invalid login credentials")) {
-          errorMessage = "Email o contraseña incorrectos";
-        } else if (error.message.includes("Email not confirmed")) {
-          errorMessage =
-            "Email no verificado. Contacta al administrador del sistema";
-        } else {
-          errorMessage = error.message;
-        }
+      if (
+        raw.toLowerCase().includes("invalid") ||
+        raw.toLowerCase().includes("credentials") ||
+        raw.toLowerCase().includes("incorrect")
+      ) {
+        errorMessage = "Email o contraseña incorrectos";
+      } else if (raw) {
+        errorMessage = raw;
       }
 
-      setState((prev) => ({
-        ...prev,
-        isLoading: false,
+      setState({
+        ...unauthenticated,
         error: errorMessage,
-      }));
+      });
 
-      return { success: false, error: errorMessage };
+      return { success: false as const, error: errorMessage };
     }
   }, []);
 
@@ -99,18 +89,12 @@ export function useAuth() {
     setState((prev) => ({ ...prev, isLoading: true }));
 
     try {
-      const { error } = await supabase.auth.signOut();
-      if (error) throw error;
-
-      setState({
-        user: null,
-        session: null,
-        isAuthenticated: false,
-        isLoading: false,
-        error: null,
+      await sdk.request({
+        method: "POST",
+        path: "/users/logout",
       });
-
-      return { success: true };
+      setState(unauthenticated);
+      return { success: true as const };
     } catch (error) {
       logger.error("Error al cerrar sesión:", error);
       setState((prev) => ({
@@ -118,7 +102,7 @@ export function useAuth() {
         isLoading: false,
         error: "Error al cerrar sesión",
       }));
-      return { success: false };
+      return { success: false as const };
     }
   }, []);
 
@@ -128,32 +112,6 @@ export function useAuth() {
 
   useEffect(() => {
     checkSession();
-
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        if (event === "SIGNED_IN" && session) {
-          setState((prev) => ({
-            ...prev,
-            user: session.user,
-            session,
-            isAuthenticated: true,
-            isLoading: false,
-          }));
-        } else if (event === "SIGNED_OUT") {
-          setState({
-            user: null,
-            session: null,
-            isAuthenticated: false,
-            isLoading: false,
-            error: null,
-          });
-        }
-      },
-    );
-
-    return () => {
-      authListener?.subscription.unsubscribe();
-    };
   }, [checkSession]);
 
   return {
