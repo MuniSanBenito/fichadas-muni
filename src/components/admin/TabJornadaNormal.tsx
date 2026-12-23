@@ -1,38 +1,79 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import {
-  supabase,
-  type Fichada,
-  type FichadaConDependencia,
-  type Dependencia,
-} from "@/lib/supabase";
-import {
-  handleSupabaseError,
-  getTodayRange,
-  getThisWeekRange,
-  getThisMonthRange,
-  logger,
-} from "@/lib/utils";
-import { calcularDistancia } from "@/lib/gpsConfig";
 import {
   downloadFile,
   generateCSVContent,
   generateTXTContent,
   rowsToCSV,
 } from "@/lib/export";
+import { calcularDistancia } from "@/lib/gpsConfig";
 import { emparejarJornadas, formatHoras, type Jornada } from "@/lib/jornadas";
-import { AlertCircle, Plus, List, Clock } from "lucide-react";
-import StatsCards from "./StatsCards";
+import { sdk } from "@/lib/payload/client";
+import type { Dependencia, FichadaConDependencia } from "@/lib/supabase";
+import {
+  getThisMonthRange,
+  getThisWeekRange,
+  getTodayRange,
+  handleSupabaseError,
+  logger,
+} from "@/lib/utils";
+import type {
+  Media,
+  Dependencia as PayloadDependencia,
+  Fichada as PayloadFichada,
+} from "@/payload-types";
+import { AlertCircle, Clock, List, Plus } from "lucide-react";
+import type { Where } from "payload";
+import { useCallback, useEffect, useState } from "react";
+import EditRegistroModal, { type EditTarget } from "./EditRegistroModal";
+import ExportButtons, { type ExportAction } from "./ExportButtons";
+import FichadaModal from "./FichadaModal";
 import FichadasFilters from "./FichadasFilters";
 import FichadasTable from "./FichadasTable";
-import FichadaModal from "./FichadaModal";
-import ExportButtons, { type ExportAction } from "./ExportButtons";
 import JornadasTable from "./JornadasTable";
 import PaginationBar, { PAGE_SIZE_OPTIONS } from "./PaginationBar";
-import EditRegistroModal, { type EditTarget } from "./EditRegistroModal";
+import StatsCards from "./StatsCards";
 
 const EXPORT_BATCH_SIZE = 1000;
+
+const mapDependencia = (doc: PayloadDependencia): Dependencia => ({
+  id: String(doc.id),
+  nombre: doc.nombre,
+  codigo: doc.codigo,
+  direccion: doc.direccion ?? undefined,
+  latitud: doc.latitud ?? undefined,
+  longitud: doc.longitud ?? undefined,
+  radio_metros: doc.radioMetros ?? undefined,
+  created_at: doc.createdAt,
+});
+
+const mapFichada = (doc: PayloadFichada): FichadaConDependencia => {
+  const depDoc =
+    doc.dependencia && typeof doc.dependencia === "object"
+      ? doc.dependencia
+      : null;
+  const fotoDoc =
+    doc.foto && typeof doc.foto === "object" ? (doc.foto as Media) : null;
+  const dependencia = depDoc ? mapDependencia(depDoc) : undefined;
+  return {
+    id: String(doc.id),
+    dependencia_id:
+      dependencia?.id ??
+      (typeof doc.dependencia === "number" ? String(doc.dependencia) : ""),
+    documento: doc.documento,
+    tipo: doc.tipo,
+    foto_url: fotoDoc?.url ?? undefined,
+    latitud: doc.latitud ?? undefined,
+    longitud: doc.longitud ?? undefined,
+    fecha_hora: doc.fechaHora,
+    origen: doc.origen,
+    created_at: doc.createdAt,
+    editado_por: doc.editadoPor ?? null,
+    editado_at: doc.editadoAt ?? null,
+    motivo_edicion: doc.motivoEdicion ?? null,
+    dependencia,
+  };
+};
 
 interface TabJornadaNormalProps {
   refreshKey: number;
@@ -96,21 +137,23 @@ export default function TabJornadaNormal({
     [],
   );
 
-  const buildFilteredQuery = useCallback(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (baseQuery: any) => {
-      let query = baseQuery;
-      if (searchDni) query = query.ilike("documento", `%${searchDni}%`);
-      if (selectedDependencia)
-        query = query.eq("dependencia_id", selectedDependencia);
-      if (selectedTipo) query = query.eq("tipo", selectedTipo);
-      if (fechaDesde) query = query.gte("fecha_hora", `${fechaDesde}T00:00:00`);
-      if (fechaHasta)
-        query = query.lte("fecha_hora", `${fechaHasta}T23:59:59.999`);
-      return query;
-    },
-    [searchDni, selectedDependencia, selectedTipo, fechaDesde, fechaHasta],
-  );
+  const buildWhere = useCallback((): Where | undefined => {
+    const and: Where[] = [];
+    if (searchDni) and.push({ documento: { contains: searchDni } });
+    if (selectedDependencia) {
+      and.push({ dependencia: { equals: Number(selectedDependencia) } });
+    }
+    if (selectedTipo) and.push({ tipo: { equals: selectedTipo } });
+    if (fechaDesde) {
+      and.push({ fechaHora: { greater_than_equal: `${fechaDesde}T00:00:00` } });
+    }
+    if (fechaHasta) {
+      and.push({
+        fechaHora: { less_than_equal: `${fechaHasta}T23:59:59.999` },
+      });
+    }
+    return and.length > 0 ? { and } : undefined;
+  }, [searchDni, selectedDependencia, selectedTipo, fechaDesde, fechaHasta]);
 
   const applyClientFilters = useCallback(
     (data: FichadaConDependencia[]) => {
@@ -127,31 +170,23 @@ export default function TabJornadaNormal({
     setDisplayFichadas(applyClientFilters(fichadas));
   }, [fichadas, applyClientFilters]);
 
-  const attachDeps = (rows: Fichada[], deps: Dependencia[]) =>
-    rows.map((fichada) => ({
-      ...fichada,
-      dependencia: deps.find((d) => d.id === fichada.dependencia_id),
-    }));
-
-  const fetchAllFiltered = async (
-    depData: Dependencia[],
-  ): Promise<FichadaConDependencia[]> => {
+  const fetchAllFiltered = async (): Promise<FichadaConDependencia[]> => {
     const allRecords: FichadaConDependencia[] = [];
-    let offset = 0;
-    let hasMore = true;
-    while (hasMore) {
-      const baseQuery = supabase.from("fichadas").select("*");
-      const { data, error: fetchError } = await buildFilteredQuery(baseQuery)
-        .order("fecha_hora", { ascending: false })
-        .range(offset, offset + EXPORT_BATCH_SIZE - 1);
-      if (fetchError) throw fetchError;
-      if (!data || data.length === 0) {
-        hasMore = false;
-      } else {
-        allRecords.push(...attachDeps(data, depData));
-        offset += EXPORT_BATCH_SIZE;
-        if (data.length < EXPORT_BATCH_SIZE) hasMore = false;
-      }
+    let page = 1;
+    let totalPages = 1;
+    while (page <= totalPages) {
+      const result = await sdk.find({
+        collection: "fichadas",
+        where: buildWhere(),
+        sort: "-fechaHora",
+        limit: EXPORT_BATCH_SIZE,
+        page,
+        depth: 1,
+      });
+      allRecords.push(...result.docs.map(mapFichada));
+      totalPages = result.totalPages || 1;
+      if (result.docs.length === 0) break;
+      page += 1;
     }
     return allRecords;
   };
@@ -159,34 +194,31 @@ export default function TabJornadaNormal({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: depData, error: depError } = await supabase
-        .from("dependencias")
-        .select("*")
-        .order("nombre");
-      if (depError) throw depError;
-      setDependencias(depData || []);
+      const depsRes = await sdk.find({
+        collection: "dependencias",
+        limit: 100,
+        sort: "nombre",
+        depth: 0,
+      });
+      const depData = depsRes.docs.map(mapDependencia);
+      setDependencias(depData);
 
       if (vista === "jornadas") {
-        const all = await fetchAllFiltered(depData || []);
+        const all = await fetchAllFiltered();
         setFichadas(all);
         setTotalCount(all.length);
         setJornadas(emparejarJornadas(all));
       } else {
-        const from = (currentPage - 1) * itemsPerPage;
-        const to = from + itemsPerPage - 1;
-        const baseQuery = supabase
-          .from("fichadas")
-          .select("*", { count: "exact" });
-        const {
-          data: fichadasData,
-          error: fichadasError,
-          count,
-        } = await buildFilteredQuery(baseQuery)
-          .order("fecha_hora", { ascending: false })
-          .range(from, to);
-        if (fichadasError) throw fichadasError;
-        setTotalCount(count || 0);
-        setFichadas(attachDeps(fichadasData || [], depData || []));
+        const result = await sdk.find({
+          collection: "fichadas",
+          where: buildWhere(),
+          sort: "-fechaHora",
+          limit: itemsPerPage,
+          page: currentPage,
+          depth: 1,
+        });
+        setTotalCount(result.totalDocs || 0);
+        setFichadas(result.docs.map(mapFichada));
         setJornadas([]);
       }
     } catch (err) {
@@ -205,6 +237,7 @@ export default function TabJornadaNormal({
     fechaDesde,
     fechaHasta,
     vista,
+    buildWhere,
   ]);
 
   useEffect(() => {
@@ -242,7 +275,7 @@ export default function TabJornadaNormal({
   const exportAllCSV = async () => {
     setExportingAll(true);
     try {
-      const allData = await fetchAllFiltered(dependencias);
+      const allData = await fetchAllFiltered();
       downloadFile(
         generateCSVContent(allData),
         `fichadas_completo_${new Date().toISOString().split("T")[0]}.csv`,
@@ -259,7 +292,7 @@ export default function TabJornadaNormal({
   const exportAllTXT = async () => {
     setExportingAll(true);
     try {
-      const allData = await fetchAllFiltered(dependencias);
+      const allData = await fetchAllFiltered();
       downloadFile(
         generateTXTContent(allData),
         `fichadas_completo_${new Date().toISOString().split("T")[0]}.txt`,
@@ -277,7 +310,7 @@ export default function TabJornadaNormal({
     setExportingAll(true);
     try {
       const allData =
-        vista === "jornadas" ? fichadas : await fetchAllFiltered(dependencias);
+        vista === "jornadas" ? fichadas : await fetchAllFiltered();
       const paired = emparejarJornadas(allData);
       const headers = [
         "DNI",
