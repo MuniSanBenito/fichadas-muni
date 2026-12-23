@@ -189,7 +189,7 @@ export interface Dependencia {
  */
 export interface Fichada {
   id: number;
-  dependenciaId: string;
+  dependencia: number | Dependencia;
   documento: string;
   tipo: 'entrada' | 'salida';
   foto?: (number | null) | Media;
@@ -210,13 +210,13 @@ export interface Fichada {
 export interface FichadasExtra {
   id: number;
   documento: string;
-  dependenciaIdEntrada?: string | null;
-  fotoUrlEntrada?: string | null;
+  dependenciaEntrada: number | Dependencia;
+  fotoEntrada?: (number | null) | Media;
   latitudEntrada?: number | null;
   longitudEntrada?: number | null;
   fechaHoraEntrada: string;
-  dependenciaIdSalida?: string | null;
-  fotoUrlSalida?: string | null;
+  dependenciaSalida?: (number | null) | Dependencia;
+  fotoSalida?: (number | null) | Media;
   latitudSalida?: number | null;
   longitudSalida?: number | null;
   fechaHoraSalida?: string | null;
@@ -373,7 +373,7 @@ export interface DependenciasSelect<T extends boolean = true> {
  * via the `definition` "fichadas_select".
  */
 export interface FichadasSelect<T extends boolean = true> {
-  dependenciaId?: T;
+  dependencia?: T;
   documento?: T;
   tipo?: T;
   foto?: T;
@@ -393,13 +393,13 @@ export interface FichadasSelect<T extends boolean = true> {
  */
 export interface FichadasExtrasSelect<T extends boolean = true> {
   documento?: T;
-  dependenciaIdEntrada?: T;
-  fotoUrlEntrada?: T;
+  dependenciaEntrada?: T;
+  fotoEntrada?: T;
   latitudEntrada?: T;
   longitudEntrada?: T;
   fechaHoraEntrada?: T;
-  dependenciaIdSalida?: T;
-  fotoUrlSalida?: T;
+  dependenciaSalida?: T;
+  fotoSalida?: T;
   latitudSalida?: T;
   longitudSalida?: T;
   fechaHoraSalida?: T;

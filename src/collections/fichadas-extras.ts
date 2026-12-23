@@ -8,8 +8,14 @@ export const FichadasExtrasCollection: CollectionConfig = {
   timestamps: true,
   fields: [
     { name: "documento", type: "text", required: true, index: true },
-    { name: "dependenciaIdEntrada", type: "text" },
-    { name: "fotoUrlEntrada", type: "text" },
+    {
+      name: "dependenciaEntrada",
+      type: "relationship",
+      relationTo: "dependencias",
+      required: true,
+      index: true,
+    },
+    { name: "fotoEntrada", type: "upload", relationTo: "media" },
     { name: "latitudEntrada", type: "number" },
     { name: "longitudEntrada", type: "number" },
     {
@@ -21,8 +27,13 @@ export const FichadasExtrasCollection: CollectionConfig = {
         date: { pickerAppearance: "dayAndTime" },
       },
     },
-    { name: "dependenciaIdSalida", type: "text" },
-    { name: "fotoUrlSalida", type: "text" },
+    {
+      name: "dependenciaSalida",
+      type: "relationship",
+      relationTo: "dependencias",
+      index: true,
+    },
+    { name: "fotoSalida", type: "upload", relationTo: "media" },
     { name: "latitudSalida", type: "number" },
     { name: "longitudSalida", type: "number" },
     {

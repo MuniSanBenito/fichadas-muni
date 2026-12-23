@@ -10,12 +10,12 @@
     "lint": "bun lint",
     "test": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test \"src/**/*.test.ts\"",
     "update-pwa": "node update-pwa-version.js",
-    "skills": "npx skills@latest update",
-    "ncu": "npx npm-check-updates@latest -i",
+    "skills": "bunx skills@latest update",
+    "ncu": "bunx npm-check-updates@latest -i",
     "check": "bun check",
     "fmt:check": "bun fmt --check",
-    "generate:types": "npx --yes payload generate:types",
-    "generate:importmap": "npx --yes payload generate:importmap"
+    "generate:types": "payload generate:types --disable-transpile",
+    "generate:importmap": "payload generate:importmap --disable-transpile"
   },
   "dependencies": {
     "@payloadcms/db-postgres": "3.97.0",

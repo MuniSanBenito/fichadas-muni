@@ -7,7 +7,13 @@ export const FichadasCollection: CollectionConfig = {
   },
   timestamps: true,
   fields: [
-    { name: "dependenciaId", type: "text", required: true, index: true },
+    {
+      name: "dependencia",
+      type: "relationship",
+      relationTo: "dependencias",
+      required: true,
+      index: true,
+    },
     { name: "documento", type: "text", required: true, index: true },
     {
       name: "tipo",
