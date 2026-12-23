@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import Camera from "./Camera";
 import FichadaSuccess from "./FichadaSuccess";
+import { sdk } from "@/lib/payload/client";
 import {
   supabase,
   type FichadaInsert,
@@ -55,6 +56,39 @@ interface FichadaExitosa {
 
 // Etapas de progreso durante el submit para dar feedback claro al usuario
 type SubmitStage = "afinando" | "subiendo" | "guardando";
+
+const supabaseIdPorCodigo: Record<string, string> = {
+  "edificio-municipal": "e73b69ad-f814-4a66-93fc-69d5a17cb62c",
+  "accion-social-3era-edad-y-disc-y-naf":
+    "332d9a04-24d9-4dba-beac-65c6f5298ad8",
+  costurero: "e9e7dab2-7bc8-4151-bb07-873bb65404c9",
+  nido: "01541f71-7bbd-4d3d-b286-c9d7e9261f2a",
+  "biblioteca-punto-digital": "df43c4ed-12f1-4c34-beec-b85ec361beab",
+  "comedor-san-pedro": "64712d71-450f-4d4b-9add-7dfbe3a7c6a9",
+  "jardin-la-tunas": "b187c0d1-8e7e-49e5-b86b-df357f0ffbe4",
+  "mariposita-1": "87a3eb48-abdc-4b17-ab29-5073769a4679",
+  "mariposita-2": "3d08077c-c783-41cf-a9c0-4dcdf78946a5",
+  "comedor-accion-social": "1c8f9703-3a7e-4f06-85b5-0451b5d4657a",
+  "juzgado-y-transito": "9befe6c2-ecaa-4cf3-a24a-1574017ea284",
+  "honorable-concejo-deliberante": "72497437-b025-463e-bca1-777e969fe610",
+  "parques-y-paseos": "bf4c1c91-f1e6-48ea-99a4-2a993814cd14",
+  "horno-corralon-municipal": "22d99166-43d8-4077-bb48-5cc31aa86322",
+  "centro-comunitario-11": "27bc318b-13a4-479f-b566-7d5cf1758add",
+  cic: "df544547-839d-437b-85bb-f4f0740ec57b",
+  "parque-vieytes": "33ff87dc-0889-45e7-ad5d-3aa8c4db759a",
+  "polideportivo-raul-alfonsin": "f8239117-06b5-4c09-8418-e156d9502e64",
+  "predio-av-marizza": "49f41919-aaf3-449f-afed-b99b0655d827",
+  "plaza-ex-combatientes-y-heroes-de-malvinas":
+    "7dc0c576-316e-4e1d-ae58-5fb8d5706acf",
+  "plaza-solvencia": "16668346-f3c6-4055-b579-d743e042455e",
+  "plaza-rotonda-san-pedro": "f8378bfe-b91c-45e7-a4c2-bfd775dff1b3",
+  senger: "f4fa6427-a9ad-442e-9f50-9eecd72385de",
+  "barrio-mutual-modelo": "1b886f38-4b63-46fc-953a-c03ab47934f4",
+  "plaza-el-triangulo": "c177df13-3121-4927-8659-75eafa71e67e",
+  "altos-del-este": "7822d036-5ca8-43d1-bde7-948c750d4623",
+  "gimnasio-vital": "5b17d5ef-4e85-4478-8870-14fb7c1e1637",
+  "Parque-ambiental": "4dc6063b-6188-4caf-901b-c58d5d45a2c8",
+};
 
 type LecturaGps = { lat: number; lng: number; accuracy: number | null };
 
@@ -519,17 +553,38 @@ export default function FichadasForm() {
   );
 
   // ---------------------------------------------------------------------------
-  // Carga de dependencias desde Supabase
+  // Carga de dependencias desde Payload.
+  // El id sigue siendo el UUID de Supabase (via codigo) porque el insert
+  // todavía escribe ahí. El siguiente paso saca este mapa.
   // ---------------------------------------------------------------------------
 
   const loadDependencias = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("dependencias")
-        .select("*")
-        .order("nombre");
-      if (error) throw error;
-      if (isMountedRef.current) setDependencias(data || []);
+      const { docs } = await sdk.find({
+        collection: "dependencias",
+        limit: 100,
+        sort: "nombre",
+        depth: 0,
+      });
+      const mapped: Dependencia[] = [];
+      for (const doc of docs) {
+        const supabaseId = supabaseIdPorCodigo[doc.codigo];
+        if (!supabaseId) {
+          logger.warn("Dependencia Payload sin UUID Supabase:", doc.codigo);
+          continue;
+        }
+        mapped.push({
+          id: supabaseId,
+          nombre: doc.nombre,
+          codigo: doc.codigo,
+          direccion: doc.direccion ?? undefined,
+          latitud: doc.latitud ?? undefined,
+          longitud: doc.longitud ?? undefined,
+          radio_metros: doc.radioMetros ?? undefined,
+          created_at: doc.createdAt,
+        });
+      }
+      if (isMountedRef.current) setDependencias(mapped);
     } catch (err) {
       if (!isMountedRef.current) return;
       const mensaje = mensajeErrorCarga(err);

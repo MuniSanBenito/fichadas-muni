@@ -2,6 +2,9 @@ import type { CollectionConfig } from "payload";
 
 export const DependenciasCollection: CollectionConfig = {
   slug: "dependencias",
+  access: {
+    read: () => true,
+  },
   admin: {
     useAsTitle: "nombre",
   },

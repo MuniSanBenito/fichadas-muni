@@ -1,9 +1,9 @@
-import {
-  supabase,
-  type Fichada,
-  type FichadaExtra,
-  type TipoFichada,
-  type TipoJornada,
+import { sdk } from "@/lib/payload/client";
+import type {
+  Fichada,
+  FichadaExtra,
+  TipoFichada,
+  TipoJornada,
 } from "@/lib/supabase";
 
 export const VENTANA_NORMAL_ABIERTA_HORAS = 24;
@@ -108,28 +108,40 @@ export const getEstadoEmpleado = async (
   documento: string,
 ): Promise<EstadoEmpleado> => {
   const [extrasRes, fichadasRes] = await Promise.all([
-    supabase
-      .from("fichadas_extras")
-      .select("*")
-      .eq("documento", documento)
-      .is("fecha_hora_salida", null)
-      .order("fecha_hora_entrada", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("fichadas")
-      .select("*")
-      .eq("documento", documento)
-      .order("fecha_hora", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    sdk.find({
+      collection: "fichadas-extras",
+      where: {
+        and: [
+          { documento: { equals: documento } },
+          { fechaHoraSalida: { exists: false } },
+        ],
+      },
+      sort: "-fechaHoraEntrada",
+      limit: 1,
+      depth: 0,
+    }),
+    sdk.find({
+      collection: "fichadas",
+      where: { documento: { equals: documento } },
+      sort: "-fechaHora",
+      limit: 1,
+      depth: 0,
+    }),
   ]);
 
-  if (extrasRes.error) throw extrasRes.error;
-  if (fichadasRes.error) throw fichadasRes.error;
-
-  const extraAbierta = (extrasRes.data as FichadaExtra | null) ?? null;
-  if (extraAbierta) {
+  const extraDoc = extrasRes.docs[0];
+  if (extraDoc) {
+    const extraAbierta: FichadaExtra = {
+      id: String(extraDoc.id),
+      documento: extraDoc.documento,
+      fecha_hora_entrada: extraDoc.fechaHoraEntrada,
+      fecha_hora_salida: extraDoc.fechaHoraSalida ?? null,
+      origen: extraDoc.origen,
+      created_at: extraDoc.createdAt,
+      editado_por: extraDoc.editadoPor ?? null,
+      editado_at: extraDoc.editadoAt ?? null,
+      motivo_edicion: extraDoc.motivoEdicion ?? null,
+    };
     return {
       estado: "extra_abierta",
       desde: extraAbierta.fecha_hora_entrada,
@@ -137,13 +149,13 @@ export const getEstadoEmpleado = async (
     };
   }
 
-  const ultima = (fichadasRes.data as Fichada | null) ?? null;
+  const ultima = fichadasRes.docs[0];
   if (ultima?.tipo === "entrada") {
-    const horasDesde = horasEntre(ultima.fecha_hora, new Date().toISOString());
+    const horasDesde = horasEntre(ultima.fechaHora, new Date().toISOString());
     if (horasDesde <= VENTANA_NORMAL_ABIERTA_HORAS) {
       return {
         estado: "normal_abierta",
-        desde: ultima.fecha_hora,
+        desde: ultima.fechaHora,
       };
     }
   }

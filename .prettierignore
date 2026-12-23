@@ -1,0 +1,7 @@
+.agents
+.next
+node_modules
+bun.lock
+next-env.d.ts
+src/app/payload
+src/payload-types.ts

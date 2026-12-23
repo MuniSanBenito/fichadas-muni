@@ -2,6 +2,9 @@ import type { CollectionConfig } from "payload";
 
 export const FichadasExtrasCollection: CollectionConfig = {
   slug: "fichadas-extras",
+  access: {
+    read: () => true,
+  },
   admin: {
     useAsTitle: "documento",
   },
