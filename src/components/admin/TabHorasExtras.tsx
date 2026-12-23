@@ -1,22 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import {
-  supabase,
-  type Dependencia,
-  type FichadaExtra,
-  type FichadaExtraConDeps,
-} from "@/lib/supabase";
-import {
-  handleSupabaseError,
-  getTodayRange,
-  getThisWeekRange,
-  getThisMonthRange,
-  getSemanaLunesRange,
-  getMesActualRange,
-  logger,
-} from "@/lib/utils";
-import { downloadFile, rowsToCSV, generateRelojLine } from "@/lib/export";
+import { downloadFile, generateRelojLine, rowsToCSV } from "@/lib/export";
 import {
   agruparHorasPorEmpleado,
   calcularHorasExtra,
@@ -24,17 +8,101 @@ import {
   formatHoras,
   sumarHoras,
 } from "@/lib/jornadas";
+import { sdk } from "@/lib/payload/client";
+import type { Dependencia, FichadaExtraConDeps } from "@/lib/supabase";
+import {
+  getMesActualRange,
+  getSemanaLunesRange,
+  getThisMonthRange,
+  getThisWeekRange,
+  getTodayRange,
+  handleSupabaseError,
+  logger,
+} from "@/lib/utils";
+import type {
+  FichadasExtra,
+  Media,
+  Dependencia as PayloadDependencia,
+} from "@/payload-types";
 import { AlertCircle, Plus } from "lucide-react";
-import FichadasFilters from "./FichadasFilters";
-import ExportButtons, { type ExportAction } from "./ExportButtons";
-import PaginationBar, { PAGE_SIZE_OPTIONS } from "./PaginationBar";
-import ExtrasTable from "./ExtrasTable";
-import ExtraModal from "./ExtraModal";
-import ExtrasStatsCards from "./ExtrasStatsCards";
-import ExtrasResumenTable from "./ExtrasResumenTable";
+import type { Where } from "payload";
+import { useCallback, useEffect, useState } from "react";
 import EditRegistroModal, { type EditTarget } from "./EditRegistroModal";
+import ExportButtons, { type ExportAction } from "./ExportButtons";
+import ExtraModal from "./ExtraModal";
+import ExtrasResumenTable from "./ExtrasResumenTable";
+import ExtrasStatsCards from "./ExtrasStatsCards";
+import ExtrasTable from "./ExtrasTable";
+import FichadasFilters from "./FichadasFilters";
+import PaginationBar, { PAGE_SIZE_OPTIONS } from "./PaginationBar";
 
 const EXPORT_BATCH_SIZE = 1000;
+
+const mapDependencia = (doc: PayloadDependencia): Dependencia => ({
+  id: String(doc.id),
+  nombre: doc.nombre,
+  codigo: doc.codigo,
+  direccion: doc.direccion ?? undefined,
+  latitud: doc.latitud ?? undefined,
+  longitud: doc.longitud ?? undefined,
+  radio_metros: doc.radioMetros ?? undefined,
+  created_at: doc.createdAt,
+});
+
+const asDependencia = (
+  value: number | PayloadDependencia | null | undefined,
+): PayloadDependencia | null =>
+  value && typeof value === "object" ? value : null;
+
+const asMedia = (value: number | Media | null | undefined): Media | null =>
+  value && typeof value === "object" ? value : null;
+
+const relId = (
+  value: number | PayloadDependencia | null | undefined,
+): string | null => {
+  if (typeof value === "number") return String(value);
+  if (value && typeof value === "object") return String(value.id);
+  return null;
+};
+
+const mapExtra = (doc: FichadasExtra): FichadaExtraConDeps => {
+  const depIn = asDependencia(doc.dependenciaEntrada);
+  const depOut = asDependencia(doc.dependenciaSalida);
+  const fotoIn = asMedia(doc.fotoEntrada);
+  const fotoOut = asMedia(doc.fotoSalida);
+  return {
+    id: String(doc.id),
+    documento: doc.documento,
+    dependencia_id_entrada: relId(doc.dependenciaEntrada),
+    foto_url_entrada: fotoIn?.url ?? null,
+    latitud_entrada: doc.latitudEntrada ?? null,
+    longitud_entrada: doc.longitudEntrada ?? null,
+    fecha_hora_entrada: doc.fechaHoraEntrada,
+    dependencia_id_salida: relId(doc.dependenciaSalida),
+    foto_url_salida: fotoOut?.url ?? null,
+    latitud_salida: doc.latitudSalida ?? null,
+    longitud_salida: doc.longitudSalida ?? null,
+    fecha_hora_salida: doc.fechaHoraSalida ?? null,
+    origen: doc.origen,
+    editado_por: doc.editadoPor ?? null,
+    editado_at: doc.editadoAt ?? null,
+    motivo_edicion: doc.motivoEdicion ?? null,
+    created_at: doc.createdAt,
+    dependenciaEntrada: depIn ? mapDependencia(depIn) : undefined,
+    dependenciaSalida: depOut ? mapDependencia(depOut) : undefined,
+  };
+};
+
+const depFilter = (depsFilter: string): Where | undefined => {
+  if (!depsFilter) return undefined;
+  const id = Number(depsFilter);
+  return {
+    or: [
+      { dependenciaEntrada: { equals: id } },
+      { dependenciaSalida: { equals: id } },
+    ],
+  };
+};
 
 const TIPO_OPTIONS = [
   { value: "", label: "Todas" },
@@ -76,39 +144,28 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
     useState<FichadaExtraConDeps | null>(null);
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
 
-  const attachDeps = (
-    rows: FichadaExtra[],
-    deps: Dependencia[],
-  ): FichadaExtraConDeps[] =>
-    rows.map((row) => ({
-      ...row,
-      dependenciaEntrada: deps.find((d) => d.id === row.dependencia_id_entrada),
-      dependenciaSalida: deps.find((d) => d.id === row.dependencia_id_salida),
-    }));
-
-  const buildFilteredQuery = useCallback(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (baseQuery: any) => {
-      let query = baseQuery;
-      if (searchDni) query = query.ilike("documento", `%${searchDni}%`);
-      if (selectedDependencia) {
-        query = query.or(
-          `dependencia_id_entrada.eq.${selectedDependencia},dependencia_id_salida.eq.${selectedDependencia}`,
-        );
-      }
-      if (fechaDesde)
-        query = query.gte("fecha_hora_entrada", `${fechaDesde}T00:00:00`);
-      if (fechaHasta)
-        query = query.lte("fecha_hora_entrada", `${fechaHasta}T23:59:59.999`);
-      if (selectedTipo === "completas") {
-        query = query.not("fecha_hora_salida", "is", null);
-      } else if (selectedTipo === "en_curso") {
-        query = query.is("fecha_hora_salida", null);
-      }
-      return query;
-    },
-    [searchDni, selectedDependencia, selectedTipo, fechaDesde, fechaHasta],
-  );
+  const buildWhere = useCallback((): Where | undefined => {
+    const and: Where[] = [];
+    if (searchDni) and.push({ documento: { contains: searchDni } });
+    const dep = depFilter(selectedDependencia);
+    if (dep) and.push(dep);
+    if (fechaDesde) {
+      and.push({
+        fechaHoraEntrada: { greater_than_equal: `${fechaDesde}T00:00:00` },
+      });
+    }
+    if (fechaHasta) {
+      and.push({
+        fechaHoraEntrada: { less_than_equal: `${fechaHasta}T23:59:59.999` },
+      });
+    }
+    if (selectedTipo === "completas") {
+      and.push({ fechaHoraSalida: { exists: true } });
+    } else if (selectedTipo === "en_curso") {
+      and.push({ fechaHoraSalida: { exists: false } });
+    }
+    return and.length > 0 ? { and } : undefined;
+  }, [searchDni, selectedDependencia, selectedTipo, fechaDesde, fechaHasta]);
 
   const applyClientFilters = useCallback(
     (data: FichadaExtraConDeps[]) => {
@@ -122,25 +179,23 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
     setDisplayExtras(applyClientFilters(extras));
   }, [extras, applyClientFilters]);
 
-  const fetchAllFiltered = async (
-    depData: Dependencia[],
-  ): Promise<FichadaExtraConDeps[]> => {
+  const fetchAllFiltered = async (): Promise<FichadaExtraConDeps[]> => {
     const allRecords: FichadaExtraConDeps[] = [];
-    let offset = 0;
-    let hasMore = true;
-    while (hasMore) {
-      const baseQuery = supabase.from("fichadas_extras").select("*");
-      const { data, error: fetchError } = await buildFilteredQuery(baseQuery)
-        .order("fecha_hora_entrada", { ascending: false })
-        .range(offset, offset + EXPORT_BATCH_SIZE - 1);
-      if (fetchError) throw fetchError;
-      if (!data || data.length === 0) {
-        hasMore = false;
-      } else {
-        allRecords.push(...attachDeps(data, depData));
-        offset += EXPORT_BATCH_SIZE;
-        if (data.length < EXPORT_BATCH_SIZE) hasMore = false;
-      }
+    let page = 1;
+    let totalPages = 1;
+    while (page <= totalPages) {
+      const result = await sdk.find({
+        collection: "fichadas-extras",
+        where: buildWhere(),
+        sort: "-fechaHoraEntrada",
+        limit: EXPORT_BATCH_SIZE,
+        page,
+        depth: 1,
+      });
+      allRecords.push(...result.docs.map(mapExtra));
+      totalPages = result.totalPages || 1;
+      if (result.docs.length === 0) break;
+      page += 1;
     }
     return applyClientFilters(allRecords);
   };
@@ -149,24 +204,40 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
     const semana = getSemanaLunesRange();
     const mes = getMesActualRange();
     const desdeKpi = semana.desde < mes.desde ? semana.desde : mes.desde;
+    const dep = depFilter(depsFilter);
+    const kpiWhere: Where = {
+      and: [
+        {
+          fechaHoraEntrada: { greater_than_equal: `${desdeKpi}T00:00:00` },
+        },
+        ...(dep ? [dep] : []),
+      ],
+    };
 
-    let kpiQuery = supabase
-      .from("fichadas_extras")
-      .select("*")
-      .gte("fecha_hora_entrada", `${desdeKpi}T00:00:00`);
-    if (depsFilter) {
-      kpiQuery = kpiQuery.or(
-        `dependencia_id_entrada.eq.${depsFilter},dependencia_id_salida.eq.${depsFilter}`,
-      );
+    const kpiRows: FichadaExtraConDeps[] = [];
+    let page = 1;
+    let totalPages = 1;
+    while (page <= totalPages) {
+      const result = await sdk.find({
+        collection: "fichadas-extras",
+        where: kpiWhere,
+        sort: "-fechaHoraEntrada",
+        limit: EXPORT_BATCH_SIZE,
+        page,
+        depth: 0,
+      });
+      kpiRows.push(...result.docs.map(mapExtra));
+      totalPages = result.totalPages || 1;
+      if (result.docs.length === 0) break;
+      page += 1;
     }
-    const { data: kpiRows, error: kpiError } = await kpiQuery;
-    if (kpiError) throw kpiError;
 
-    const rows = (kpiRows || []) as FichadaExtra[];
     const semanaDesde = `${semana.desde}T00:00:00`;
     const mesDesde = `${mes.desde}T00:00:00`;
-    const delMes = rows.filter((r) => r.fecha_hora_entrada >= mesDesde);
-    const deLaSemana = rows.filter((r) => r.fecha_hora_entrada >= semanaDesde);
+    const delMes = kpiRows.filter((r) => r.fecha_hora_entrada >= mesDesde);
+    const deLaSemana = kpiRows.filter(
+      (r) => r.fecha_hora_entrada >= semanaDesde,
+    );
     setHorasMes(sumarHoras(delMes));
     setHorasSemana(sumarHoras(deLaSemana));
     setEmpleadosMes(
@@ -174,54 +245,45 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
         .size,
     );
 
-    let abiertasQuery = supabase
-      .from("fichadas_extras")
-      .select("id", { count: "exact", head: true })
-      .is("fecha_hora_salida", null);
-    if (depsFilter) {
-      abiertasQuery = abiertasQuery.or(
-        `dependencia_id_entrada.eq.${depsFilter},dependencia_id_salida.eq.${depsFilter}`,
-      );
-    }
-    const { count, error: abiertasError } = await abiertasQuery;
-    if (abiertasError) throw abiertasError;
-    setExtrasAbiertas(count || 0);
+    const abiertasWhere: Where = {
+      and: [{ fechaHoraSalida: { exists: false } }, ...(dep ? [dep] : [])],
+    };
+    const abiertasRes = await sdk.find({
+      collection: "fichadas-extras",
+      where: abiertasWhere,
+      limit: 1,
+      depth: 0,
+    });
+    setExtrasAbiertas(abiertasRes.totalDocs || 0);
   };
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: depData, error: depError } = await supabase
-        .from("dependencias")
-        .select("*")
-        .order("nombre");
-      if (depError) throw depError;
-      setDependencias(depData || []);
+      const depsRes = await sdk.find({
+        collection: "dependencias",
+        limit: 100,
+        sort: "nombre",
+        depth: 0,
+      });
+      setDependencias(depsRes.docs.map(mapDependencia));
 
       if (selectedTipo === "revisar") {
-        const all = await fetchAllFiltered(depData || []);
-        const revisadas = all.filter(
-          (row) => evaluarExtra(row).requiereRevision,
-        );
+        const revisadas = await fetchAllFiltered();
         setTotalCount(revisadas.length);
         const from = (currentPage - 1) * itemsPerPage;
         setExtras(revisadas.slice(from, from + itemsPerPage));
       } else {
-        const from = (currentPage - 1) * itemsPerPage;
-        const to = from + itemsPerPage - 1;
-        const baseQuery = supabase
-          .from("fichadas_extras")
-          .select("*", { count: "exact" });
-        const {
-          data,
-          error: extrasError,
-          count,
-        } = await buildFilteredQuery(baseQuery)
-          .order("fecha_hora_entrada", { ascending: false })
-          .range(from, to);
-        if (extrasError) throw extrasError;
-        setTotalCount(count || 0);
-        setExtras(attachDeps((data || []) as FichadaExtra[], depData || []));
+        const result = await sdk.find({
+          collection: "fichadas-extras",
+          where: buildWhere(),
+          sort: "-fechaHoraEntrada",
+          limit: itemsPerPage,
+          page: currentPage,
+          depth: 1,
+        });
+        setTotalCount(result.totalDocs || 0);
+        setExtras(result.docs.map(mapExtra));
       }
 
       await loadKpis(selectedDependencia);
@@ -240,6 +302,7 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
     selectedTipo,
     fechaDesde,
     fechaHasta,
+    buildWhere,
   ]);
 
   useEffect(() => {
@@ -310,7 +373,7 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
   const exportAllCSV = async () => {
     setExportingAll(true);
     try {
-      const all = await fetchAllFiltered(dependencias);
+      const all = await fetchAllFiltered();
       downloadFile(
         rowsToCSV(csvHeaders, all.map(extraToCsvRow)),
         `extras_completo_${new Date().toISOString().split("T")[0]}.csv`,
@@ -327,7 +390,7 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
   const exportResumenCSV = async () => {
     setExportingAll(true);
     try {
-      const all = await fetchAllFiltered(dependencias);
+      const all = await fetchAllFiltered();
       const resumen = agruparHorasPorEmpleado(all);
       downloadFile(
         rowsToCSV(
@@ -376,7 +439,7 @@ export default function TabHorasExtras({ refreshKey }: TabHorasExtrasProps) {
   const exportAllTXT = async () => {
     setExportingAll(true);
     try {
-      const all = await fetchAllFiltered(dependencias);
+      const all = await fetchAllFiltered();
       downloadFile(
         extrasToTxt(all),
         `extras_completo_${new Date().toISOString().split("T")[0]}.txt`,
